@@ -633,6 +633,25 @@
     return true;
   }
 
+  // Signals page views are not sent from this snippet. This helper is unwired:
+  // nothing in this file calls it, and it does not post to the API. When a
+  // later change sends a page view, that send must go through this helper so
+  // it keeps the hasTrackingConsent() check. A false result means send nothing
+  // and do not read or write a visitor id. That is the same gate as experiment
+  // tracking. A/B test events are never sampled. Sampling applies to Signals
+  // page views only, and only on the server.
+  function signalsPageviewBody() {
+    if (!hasTrackingConsent()) return null;
+    const path = String((location && location.pathname) || '/')
+      + String((location && location.search) || '');
+    return {
+      site: SITE_KEY || '',
+      path: path,
+      referrer: (typeof document !== 'undefined' && document.referrer) || '',
+      visitor_id: '',
+    };
+  }
+
   function getVisitorId() {
     if (!hasTrackingConsent()) return '';
     let id = localStorage.getItem(VISITOR_KEY);

@@ -8,8 +8,9 @@
 //
 // The public snippet posts /api/event from the customer's site. The visual
 // editor posts /api/editor with an edit token, also from that site. Postmark
-// calls /api/webhooks with no browser origin. Those paths are exempt. Every
-// other POST, PUT, PATCH and DELETE is checked.
+// calls /api/webhooks with no browser origin. POST /api/signals/pv is the
+// Signals page-view beacon, also sent from the customer's site. Those paths
+// are exempt. Every other POST, PUT, PATCH and DELETE is checked.
 
 const { configuredAppOrigin } = require('./app-origin');
 
@@ -82,6 +83,7 @@ function allowedOrigins(req) {
 function exempt(req) {
   const path = requestPath(req);
   if (path === '/api/event' || path.startsWith('/api/event/')) return true;
+  if (path === '/api/signals' || path.startsWith('/api/signals/')) return true;
   if (path === '/api/editor' || path.startsWith('/api/editor/')) return true;
   if (path === '/api/webhooks' || path.startsWith('/api/webhooks/')) return true;
   return false;
