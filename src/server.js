@@ -18,6 +18,7 @@ const { hstsMiddleware } = require('./hsts');
 const { PUBLIC_ERROR } = require('./public-error');
 const experimentsRouter = require('./routes/experiments');
 const eventsRouter = require('./routes/events');
+const signalsRouter = require('./routes/signals');
 const resultsRouter = require('./routes/results');
 const { router: goalsRouter } = require('./routes/goals');
 const selectorCheckRouter = require('./routes/selector-check');
@@ -40,6 +41,7 @@ const { sendLandingPage } = require('./landing');
 const reviewRouter = require('./routes/review-requests');
 const { ownerRouter: conclusionOwnerRouter, noticesRouter } = require('./routes/conclusion');
 const { startSnapshotScheduler } = require('./snapshot-schedule');
+const { startSignalsScheduler } = require('./signals-schedule');
 
 const app = express();
 // Railway (like most hosts) sits behind a reverse proxy. Without this, Express
@@ -136,6 +138,7 @@ app.use('/api/experiments', conclusionOwnerRouter);
 app.use('/api/experiments', experimentsRouter);
 app.use('/api/notices', noticesRouter);
 app.use('/api/event', eventsRouter);
+app.use('/api/signals', signalsRouter);
 app.use('/api/results', resultsRouter);
 app.use('/api/goals', goalsRouter);
 app.use('/api/selector-check', selectorCheckRouter);
@@ -157,8 +160,12 @@ app.get('/health', (req, res) => res.json({ ok: true }));
 // of returning a raw HTML stack trace (or, for a truly unhandled rejection,
 // crashing the whole process — see the process-level handlers below).
 app.use((err, req, res, next) => {
-  console.error('Unhandled route error:', err);
   const path = req.path || '';
+  // A sendBeacon body that is not JSON is a bad payload, not a server fault.
+  if (path.startsWith('/api/signals') && err && (err.type === 'entity.parse.failed' || err.status === 400)) {
+    return res.status(400).json({ error: 'invalid json' });
+  }
+  console.error('Unhandled route error:', err);
   if (path.startsWith('/api/client') || path.startsWith('/api/auth')) {
     return res.status(500).json({ error: PUBLIC_ERROR });
   }
@@ -226,5 +233,6 @@ runMigrations().then(async () => {
   app.listen(PORT, () => {
     console.log(`AB platform running on port ${PORT}`);
     startSnapshotScheduler();
+    startSignalsScheduler();
   });
 });

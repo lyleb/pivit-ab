@@ -352,6 +352,8 @@ sitesRouter.delete('/:id', requireAuth(['owner']), async (req, res) => {
          WHERE id = $1 AND active_site_id = $2`,
         [req.account.id, existing.id]
       );
+      await client.query(`DELETE FROM signal_pageviews WHERE site_id = $1`, [existing.id]);
+      await client.query(`DELETE FROM signal_daily WHERE site_id = $1`, [existing.id]);
       const removed = await client.query(
         `DELETE FROM sites WHERE id = $1 AND account_id = $2 RETURNING id`,
         [existing.id, req.account.id]

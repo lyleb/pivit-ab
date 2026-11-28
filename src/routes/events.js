@@ -131,6 +131,8 @@ router.post('/', async (req, res) => {
 
     const isTest = demo ? true : requestIsTestTraffic(req);
     const revision = eventRevision(req.body && req.body.content_revision, row.content_revision);
+    // A/B test events are never sampled. Sampling applies to Signals page
+    // views only (src/signals.js), not to this insert.
     await db.query(
       `INSERT INTO events (experiment_id, variant_id, visitor_id, event_type, goal_id, is_test, change_applied, content_revision)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,

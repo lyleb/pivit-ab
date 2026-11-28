@@ -1,11 +1,13 @@
 // Fixed-window counters and the login lockout, stored in Postgres so a
 // redeploy does not clear them and every instance shares the same counts.
 
+const crypto = require('crypto');
 const db = require('./db');
 
 const LIMITED_MESSAGE = 'Please wait a moment and try again.';
 const EVENT_WINDOW_MS = 60 * 1000;
 const DEFAULT_EVENT_LIMIT = 60;
+const DEFAULT_SIGNALS_LIMIT = 300;
 
 function eventLimit() {
   const n = Number(process.env.EVENT_RATE_LIMIT);
@@ -89,6 +91,32 @@ async function eventAllowed(ip, queryable) {
   }
 }
 
+function signalsLimit() {
+  const n = Number(process.env.SIGNALS_RATE_LIMIT);
+  if (Number.isFinite(n) && n >= 1) return Math.round(n);
+  return DEFAULT_SIGNALS_LIMIT;
+}
+
+// The bucket is a hash. The IP address itself is not stored. This bucket is
+// not the A/B event bucket, so page views do not consume EVENT_RATE_LIMIT.
+function signalsBucket(ip) {
+  const raw = String(ip || 'unknown').slice(0, 64);
+  const digest = crypto.createHash('sha256').update(`signals-ip:${raw}`).digest('hex').slice(0, 32);
+  return `signals-ip:${digest}`;
+}
+
+// True when this Signals page view may be stored. A limiter error allows the
+// write, matching eventAllowed. A/B test events do not call this.
+async function signalsAllowed(ip, queryable) {
+  try {
+    const decision = await hit(signalsBucket(ip), signalsLimit(), EVENT_WINDOW_MS, queryable);
+    return decision.ok !== false;
+  } catch (err) {
+    console.error('[signals] rate limit check failed', err);
+    return true;
+  }
+}
+
 module.exports = {
   LIMITED_MESSAGE,
   EVENT_WINDOW_MS,
@@ -100,4 +128,8 @@ module.exports = {
   loginSuccess,
   tooMany,
   eventAllowed,
+  DEFAULT_SIGNALS_LIMIT,
+  signalsLimit,
+  signalsBucket,
+  signalsAllowed,
 };

@@ -32,6 +32,7 @@ const { applyJoinCodes } = require('./join-codes');
 const { applyExperimentIntegrations } = require('./experiment-integrations');
 const { applyContentRevision } = require('./content-revision');
 const { applyAccountArchive } = require('./account-archive');
+const { applySignals } = require('./signals');
 
 const LOCK_KEY = 814021;
 
@@ -107,6 +108,9 @@ const VERSIONS = [
   // When an agency was archived. Nullable, so existing agencies stay active.
   // Stays out of schema.sql.
   { version: '026', name: 'account-archive', run: applyAccountArchive },
+  // Signals page views, the daily roll-up, and the per-site switches.
+  // Both switches default off. Stays out of schema.sql.
+  { version: '027', name: 'signals', run: applySignals },
 ];
 
 async function ensureMigrationsTable(queryable) {

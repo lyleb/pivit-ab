@@ -221,6 +221,8 @@ async function purgeAgency(client, accountId) {
   await client.query(`DELETE FROM clients WHERE account_id = $1`, [accountId]);
   await client.query(`DELETE FROM host_hits WHERE account_id = $1`, [accountId]);
   await client.query(`DELETE FROM audit_log WHERE account_id = $1`, [accountId]);
+  await client.query(`DELETE FROM signal_pageviews WHERE account_id = $1`, [accountId]);
+  await client.query(`DELETE FROM signal_daily WHERE account_id = $1`, [accountId]);
   await client.query(`DELETE FROM sites WHERE account_id = $1`, [accountId]);
   await client.query(`DELETE FROM memberships WHERE account_id = $1`, [accountId]);
   const removed = await client.query(`DELETE FROM accounts WHERE id = $1 RETURNING id`, [accountId]);
