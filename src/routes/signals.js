@@ -17,10 +17,10 @@
 // Nothing here is sampled from A/B test events. Those stay on /api/event
 // and are stored in full. Sampling applies to these page views only.
 //
-// Consent is not decided on this request. When /snippet/ab.js is wired up
-// in a later change, it must call hasTrackingConsent() first and must not
-// send this request when that returns false. No IP address and no user
-// agent are written.
+// Consent is not decided on this request. /snippet/ab.js calls
+// hasTrackingConsent() first and does not send this request when that
+// returns false. Preview, the editor, device preview and pivit_qa / v_pt
+// visits are not sent. No IP address and no user agent are written.
 
 const express = require('express');
 const db = require('../db');

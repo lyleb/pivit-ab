@@ -1,9 +1,10 @@
-// Signals page-view normalisation, sampling and the unwired snippet helper.
+// Signals page-view normalisation, sampling and the snippet beacon.
 // No database. A/B test events are never sampled; these checks cover Signals only.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const signals = require('../src/signals');
+const runtime = require('../snippet/ab.js');
 const { originAllowed } = require('../src/csrf');
 const { startSignalsScheduler } = require('../src/signals-schedule');
 
@@ -116,20 +117,45 @@ assert.strictEqual(body.visitor_id, 'visitor01');
 assert.ok(!JSON.stringify(body).includes('ada@example.com'));
 assert.ok(!JSON.stringify(body).includes('userAgent'));
 
+assert.strictEqual(signals.publicSignalsConfig(null), null);
+assert.strictEqual(signals.publicSignalsConfig({
+  site_enabled: false,
+  account_enabled: false,
+  signals_sample_rate: '1.00000',
+}), null);
+assert.deepStrictEqual(signals.publicSignalsConfig({
+  site_enabled: true,
+  account_enabled: false,
+  signals_sample_rate: '0.50000',
+}), { enabled: true, sample_rate: 0.5 });
+assert.deepStrictEqual(signals.publicSignalsConfig({
+  site_enabled: false,
+  account_enabled: true,
+  signals_sample_rate: 1,
+}), { enabled: true, sample_rate: 1 });
+assert.strictEqual(signals.publicSignalsConfig({
+  site_enabled: true,
+  account_enabled: false,
+  signals_sample_rate: 0,
+}), null);
+
 const snippet = read('snippet/ab.js');
-assert.strictEqual(snippet.split('signalsPageviewBody').length - 1, 1);
-assert.ok(!snippet.includes('/api/signals'));
 assert.ok(snippet.includes("API_BASE + '/api/event'"));
+assert.ok(snippet.includes("'/api/signals/pv'"));
 assert.ok(snippet.includes('A/B test events are never sampled'));
-const helper = snippet.slice(
-  snippet.indexOf('function signalsPageviewBody'),
-  snippet.indexOf('function getVisitorId')
-);
-assert.ok(helper.includes('if (!hasTrackingConsent()) return null;'));
-assert.ok(helper.includes('hasTrackingConsent()'));
-assert.ok(!helper.includes('sendBeacon'));
-assert.ok(!helper.includes('fetch('));
-assert.ok(helper.includes('do not read or write a visitor id') || snippet.includes('do not read or write a visitor id'));
+assert.ok(snippet.includes('if (!hasTrackingConsent()) return null;'));
+assert.ok(snippet.includes('do not read or write a visitor id'));
+assert.ok(snippet.includes('keepalive: true'));
+assert.ok(snippet.includes('Signals page views follow the address'));
+const init = snippet.slice(snippet.indexOf('async function init'));
+const revealAt = init.indexOf('revealPage();\n      // After the reveal');
+const loadSendAt = init.indexOf('scheduleSignalsPageview(window.location.href)');
+assert.ok(revealAt !== -1 && loadSendAt > revealAt);
+const refresh = init.slice(init.indexOf('function refreshAfterNavigation'), init.indexOf('if (spaRecheckAllowed'));
+assert.ok(refresh.indexOf("nextMode.type === 'edit'") < refresh.indexOf('scheduleSignalsPageview(href)'));
+assert.ok(refresh.includes('scheduleSignalsPageview(href)'));
+assert.ok(init.includes('signalsRoute.schedule()'));
+assert.ok(init.includes("data-spa=\"off\""));
 
 const signalsSrc = read('src/signals.js');
 const routeSrc = read('src/routes/signals.js');
@@ -154,5 +180,342 @@ const scheduler = startSignalsScheduler();
 assert.strictEqual(typeof scheduler.stop, 'function');
 scheduler.stop();
 process.env.NODE_ENV = previousEnv;
+
+const on = { enabled: true, sample_rate: 1 };
+function page(extra) {
+  return Object.assign({
+    config: on,
+    consent: true,
+    href: 'https://shop.example/pricing?utm_source=news&utm_medium=email&utm_campaign=spring&email=ada@example.com&fbclid=abc',
+    referrer: 'https://news.example/story?q=secret',
+    visitorId: 'visitor01',
+    width: 390,
+    site: 'site_abc',
+  }, extra || {});
+}
+
+assert.strictEqual(runtime.signalsConfigFrom({}), null);
+assert.strictEqual(runtime.signalsConfigFrom({ experiments: [] }), null);
+assert.strictEqual(runtime.signalsConfigFrom({ signals: { enabled: false, sample_rate: 1 } }), null);
+assert.strictEqual(runtime.signalsConfigFrom({ signals: { enabled: true } }), null);
+assert.deepStrictEqual(runtime.signalsConfigFrom({ signals: { enabled: true, sample_rate: 1 } }), on);
+
+assert.strictEqual(runtime.signalsPageviewBody(page({ config: null })), null);
+assert.strictEqual(runtime.signalsPageviewBody(page({ config: { enabled: false, sample_rate: 1 } })), null);
+assert.strictEqual(runtime.signalsPageviewBody(page({ consent: false })), null);
+assert.strictEqual(runtime.signalsPageviewBody(page({ preview: true })), null);
+assert.strictEqual(runtime.signalsPageviewBody(page({ edit: true })), null);
+assert.strictEqual(runtime.signalsPageviewBody(page({ devicePreview: true })), null);
+assert.strictEqual(runtime.signalsPageviewBody(page({ testTraffic: true })), null);
+assert.strictEqual(runtime.signalsPageviewBody(page({ visitorId: 'v_ptvisitor1' })), null);
+assert.strictEqual(runtime.signalsPageviewBody(page({ visitorId: 'ada@example.com' })), null);
+
+const sentBody = runtime.signalsPageviewBody(page());
+assert.strictEqual(sentBody.path, '/pricing');
+assert.strictEqual(sentBody.path.indexOf('?'), -1);
+assert.strictEqual(sentBody.utm_source, 'news');
+assert.strictEqual(sentBody.utm_medium, 'email');
+assert.strictEqual(sentBody.utm_campaign, 'spring');
+assert.strictEqual(sentBody.referrer, 'news.example');
+assert.strictEqual(sentBody.device, 'mobile');
+assert.strictEqual(sentBody.visitor_id, 'visitor01');
+assert.strictEqual(sentBody.site, 'site_abc');
+const dumped = JSON.stringify(sentBody);
+assert.ok(!dumped.includes('ada@example.com'));
+assert.ok(!dumped.includes('fbclid'));
+assert.ok(!dumped.includes('secret'));
+assert.ok(!dumped.includes('https://'));
+const sameOrigin = runtime.signalsPageviewBody(page({
+  href: 'https://shop.example/pricing',
+  referrer: 'https://shop.example/blog?token=secret',
+}));
+assert.strictEqual(sameOrigin.referrer, '');
+assert.ok(!JSON.stringify(sameOrigin).includes('secret'));
+assert.strictEqual(runtime.signalsPageviewBody(page({ width: 800 })).device, 'tablet');
+assert.strictEqual(runtime.signalsPageviewBody(page({ width: 1280 })).device, 'desktop');
+
+let compared = 0;
+let clientKept = 0;
+let droppedId = null;
+let keptId = null;
+for (let i = 0; i < 80; i += 1) {
+  const id = `sample${String(i).padStart(4, '0')}`;
+  const serverKeeps = signals.keepPageview(id, 0.5);
+  const clientKeeps = runtime.signalsKeepPageview(id, 0.5);
+  assert.strictEqual(clientKeeps, serverKeeps);
+  compared += 1;
+  if (clientKeeps) {
+    clientKept += 1;
+    keptId = keptId || id;
+  } else {
+    droppedId = droppedId || id;
+  }
+}
+assert.strictEqual(compared, 80);
+assert.ok(clientKept > 15 && clientKept < 65, `expected a spread of samples, got ${clientKept}`);
+assert.strictEqual(runtime.signalsPageviewBody(page({
+  config: { enabled: true, sample_rate: 0.5 },
+  visitorId: droppedId,
+})), null);
+assert.strictEqual(runtime.signalsPageviewBody(page({
+  config: { enabled: true, sample_rate: 0.5 },
+  visitorId: keptId,
+})).visitor_id, keptId);
+assert.strictEqual(runtime.signalsKeepPageview('visitor01', 1), true);
+assert.strictEqual(runtime.signalsKeepPageview('visitor01', 0), false);
+
+function fakeTimers() {
+  let next = 1;
+  const queue = [];
+  return {
+    set(fn, ms) {
+      const id = next++;
+      queue.push({ id, fn, ms });
+      return id;
+    },
+    clear(id) {
+      const index = queue.findIndex((item) => item.id === id);
+      if (index >= 0) queue.splice(index, 1);
+    },
+    flush(ms) {
+      const due = queue.filter((item) => item.ms <= ms);
+      due.forEach((item) => {
+        const index = queue.indexOf(item);
+        if (index >= 0) queue.splice(index, 1);
+      });
+      due.forEach((item) => item.fn());
+    },
+    pending() { return queue.length; },
+  };
+}
+
+function fakeBrowser(start) {
+  const listeners = {};
+  const win = {
+    location: { href: start },
+    history: {
+      pushState(_state, _title, url) {
+        win.location.href = new URL(url, win.location.href).toString();
+      },
+      replaceState(_state, _title, url) {
+        win.location.href = new URL(url, win.location.href).toString();
+      },
+    },
+    addEventListener(name, fn) {
+      listeners[name] = listeners[name] || [];
+      listeners[name].push(fn);
+    },
+  };
+  win.emit = (name) => (listeners[name] || []).forEach((fn) => fn());
+  return win;
+}
+
+function trackingTransport(bucket) {
+  return {
+    sendBeacon(url, payload) {
+      bucket.push({ url, payload });
+      return true;
+    },
+    fetch() { throw new Error('fetch should wait until sendBeacon declines'); },
+  };
+}
+
+function report(reporter, href, transport, extra) {
+  return reporter.report(Object.assign({
+    consent: true,
+    href,
+    referrer: 'https://news.example/story',
+    visitorId: 'visitor01',
+    width: 1280,
+    site: 'site_abc',
+    apiBase: 'https://pivitlab.com',
+    transport,
+  }, extra || {}));
+}
+
+const quiet = [];
+const offReporter = runtime.createSignalsReporter();
+offReporter.remember({ experiments: [] });
+assert.strictEqual(report(offReporter, 'https://shop.example/pricing', trackingTransport(quiet)), null);
+assert.strictEqual(quiet.length, 0);
+offReporter.remember({ signals: { enabled: false, sample_rate: 1 } });
+assert.strictEqual(report(offReporter, 'https://shop.example/pricing', trackingTransport(quiet)), null);
+assert.strictEqual(quiet.length, 0);
+
+const beacons = [];
+const liveReporter = runtime.createSignalsReporter();
+liveReporter.remember({ signals: on });
+const origin = 'https://shop.example';
+const loadHref = `${origin}/pricing?utm_source=news&x=1`;
+const loadBody = report(liveReporter, loadHref, trackingTransport(beacons));
+assert.strictEqual(loadBody.path, '/pricing');
+assert.strictEqual(loadBody.utm_source, 'news');
+assert.ok(!JSON.stringify(loadBody).includes('x=1'));
+assert.strictEqual(beacons.length, 1);
+assert.strictEqual(beacons[0].url, 'https://pivitlab.com/api/signals/pv');
+assert.strictEqual(report(liveReporter, loadHref, trackingTransport(beacons)), null);
+assert.strictEqual(beacons.length, 1);
+
+const win = fakeBrowser(loadHref);
+const timers = fakeTimers();
+const navigated = [];
+const installed = runtime.startSpaRecheck(win, {
+  initialHref: win.location.href,
+  debounceMs: runtime.SPA_DEBOUNCE_MS,
+  setTimer: timers.set,
+  clearTimer: timers.clear,
+  onNavigate(href) {
+    const body = report(liveReporter, href, trackingTransport(beacons));
+    if (body) navigated.push(body);
+  },
+});
+assert.strictEqual(installed.enabled, true);
+win.history.pushState({}, '', '/pricing?utm_source=news&x=1');
+timers.flush(runtime.SPA_DEBOUNCE_MS);
+assert.strictEqual(beacons.length, 1);
+assert.strictEqual(navigated.length, 0);
+win.history.pushState({}, '', '/a');
+win.history.pushState({}, '', '/b');
+win.history.replaceState({}, '', '/shop?size=m');
+assert.strictEqual(beacons.length, 1);
+assert.strictEqual(timers.pending(), 1);
+timers.flush(runtime.SPA_DEBOUNCE_MS);
+assert.strictEqual(beacons.length, 2);
+assert.strictEqual(navigated.length, 1);
+assert.strictEqual(navigated[0].path, '/shop');
+assert.ok(!JSON.stringify(navigated[0]).includes('size='));
+assert.strictEqual(report(liveReporter, `${origin}/shop?size=m`, trackingTransport(beacons)), null);
+assert.strictEqual(beacons.length, 2);
+
+const fetches = [];
+const fallback = runtime.createSignalsReporter();
+fallback.remember({ signals: on });
+const fallbackBody = fallback.report({
+  consent: true,
+  href: `${origin}/about`,
+  referrer: '',
+  visitorId: 'visitor01',
+  width: 1024,
+  site: 'site_abc',
+  apiBase: 'https://pivitlab.com/',
+  transport: {
+    sendBeacon() { return false; },
+    fetch(url, opts) {
+      fetches.push({ url, keepalive: opts.keepalive, body: opts.body });
+      return Promise.resolve({ ok: true });
+    },
+  },
+});
+assert.strictEqual(fallbackBody.path, '/about');
+assert.strictEqual(fallbackBody.device, 'desktop');
+assert.strictEqual(fetches.length, 1);
+assert.strictEqual(fetches[0].url, 'https://pivitlab.com/api/signals/pv');
+assert.strictEqual(fetches[0].keepalive, true);
+assert.strictEqual(JSON.parse(fetches[0].body).referrer, '');
+
+const offWin = fakeBrowser(`${origin}/start`);
+const offTimers = fakeTimers();
+const offBeacons = [];
+const spaOff = runtime.createSignalsReporter();
+spaOff.remember({ signals: on });
+assert.ok(report(spaOff, offWin.location.href, trackingTransport(offBeacons)));
+const signalsRoute = runtime.createRouteSession({
+  initialKey: runtime.pageViewKey(offWin.location.href),
+  debounceMs: runtime.SPA_DEBOUNCE_MS,
+  setTimer: offTimers.set,
+  clearTimer: offTimers.clear,
+  currentHref() { return offWin.location.href; },
+  onChange(href) { report(spaOff, href, trackingTransport(offBeacons)); },
+});
+runtime.bindSpaRouteChanges(offWin, function () { signalsRoute.schedule(); });
+offWin.history.pushState({}, '', '/one');
+offWin.history.pushState({}, '', '/two');
+assert.strictEqual(offBeacons.length, 1);
+offTimers.flush(runtime.SPA_DEBOUNCE_MS);
+assert.strictEqual(offBeacons.length, 2);
+offWin.history.replaceState({}, '', '/two');
+offTimers.flush(runtime.SPA_DEBOUNCE_MS);
+assert.strictEqual(offBeacons.length, 2);
+
+function createDocument() {
+  function createEl(tag) {
+    const el = {
+      nodeType: 1,
+      tagName: String(tag).toUpperCase(),
+      id: '',
+      children: [],
+      attributes: {},
+      style: {},
+      textContent: '',
+    };
+    el.setAttribute = (name, value) => {
+      el.attributes[name] = String(value);
+      if (name === 'id') el.id = String(value);
+    };
+    el.getAttribute = (name) => (
+      Object.prototype.hasOwnProperty.call(el.attributes, name) ? el.attributes[name] : null
+    );
+    el.removeAttribute = (name) => { delete el.attributes[name]; };
+    el.appendChild = (child) => { el.children.push(child); return child; };
+    el.matches = () => false;
+    el.querySelectorAll = () => [];
+    return el;
+  }
+  const title = createEl('h1');
+  title.id = 'product-title';
+  title.attributes.id = 'product-title';
+  title.textContent = 'Oak Leaf T-shirt';
+  title.matches = (selector) => selector === '#product-title' || selector === 'h1';
+  const doc = {
+    nodeType: 9,
+    createElement: createEl,
+    getElementById(id) { return id === title.id ? title : null; },
+    querySelector(selector) { return title.matches(selector) ? title : null; },
+    querySelectorAll(selector) { return title.matches(selector) ? [title] : []; },
+  };
+  doc.documentElement = createEl('html');
+  doc.head = createEl('head');
+  doc.body = createEl('body');
+  doc.documentElement.appendChild(doc.head);
+  doc.documentElement.appendChild(doc.body);
+  doc.body.appendChild(title);
+  return { doc, title };
+}
+
+const { doc, title } = createDocument();
+const applier = runtime.createApplier(doc, {
+  schedule: (fn) => fn(),
+  MutationObserver: function Observer() {
+    return { observe() {}, disconnect() {}, takeRecords() { return []; } };
+  },
+});
+const shaky = runtime.createSignalsReporter();
+shaky.remember({ signals: on });
+let applyError = null;
+let outcome = null;
+try {
+  shaky.report({
+    consent: true,
+    href: `${origin}/pricing`,
+    referrer: '',
+    visitorId: 'visitor01',
+    width: 1280,
+    site: 'site_abc',
+    apiBase: 'https://pivitlab.com',
+    transport: {
+      sendBeacon() { throw new Error('beacon failed'); },
+      fetch() { throw new Error('fetch failed'); },
+    },
+  });
+  outcome = applier.applyAll(
+    [{ selector: '#product-title', type: 'text', value: 'Still applied' }],
+    'var-b'
+  );
+} catch (err) {
+  applyError = err;
+}
+assert.strictEqual(applyError, null);
+assert.strictEqual(title.textContent, 'Still applied');
+assert.strictEqual(outcome && outcome.ok, true);
 
 console.log('signals tests passed');

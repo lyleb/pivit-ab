@@ -50,6 +50,7 @@ function appFor() {
   app.use(require('../src/csrf').csrfMiddleware);
   app.use('/api/signals', require('../src/routes/signals'));
   app.use('/api/event', require('../src/routes/events'));
+  app.use('/api/experiments', require('../src/routes/experiments'));
   return app;
 }
 
@@ -162,6 +163,12 @@ async function main() {
     server = await listen(appFor());
     const ip = { 'X-Forwarded-For': '198.51.100.10' };
 
+    async function publicConfig(account) {
+      const configPath = '/api/experiments?url=' + encodeURIComponent(`https://${account.host}/pricing`)
+        + '&site=' + encodeURIComponent(account.key);
+      return request(server, 'GET', configPath, null, { Origin: `https://${account.host}` });
+    }
+
     const missing = await request(server, 'POST', '/api/signals/pv', { site: shop.key }, ip);
     assert.strictEqual(missing.status, 400, missing.text);
     const badPath = await request(server, 'POST', '/api/signals/pv', { site: shop.key, path: 'pricing' }, ip);
@@ -175,6 +182,10 @@ async function main() {
       true
     );
     assert.strictEqual(badJson.status, 400, badJson.text);
+
+    const configOff = await publicConfig(shop);
+    assert.strictEqual(configOff.status, 200, configOff.text);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(configOff.json, 'signals'), false);
 
     const off = await request(server, 'POST', '/api/signals/pv', pageview(shop.key), ip);
     assert.strictEqual(off.status, 204, off.text);
@@ -213,9 +224,15 @@ async function main() {
       { 'X-Forwarded-For': '198.51.100.14' }
     );
     assert.strictEqual(archived.status, 204, archived.text);
+    const configArchived = await publicConfig(shop);
+    assert.strictEqual(configArchived.status, 200, configArchived.text);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(configArchived.json, 'signals'), false);
     const archivedRows = await db.query('SELECT COUNT(*)::int AS n FROM signal_pageviews');
     assert.strictEqual(archivedRows.rows[0].n, 0);
     await db.query('UPDATE accounts SET archived_at = NULL WHERE id = $1', [shop.id]);
+
+    const configOn = await publicConfig(shop);
+    assert.deepStrictEqual(configOn.json.signals, { enabled: true, sample_rate: 1 });
 
     const stored = await request(
       server,
@@ -291,8 +308,14 @@ async function main() {
       [other.siteId]
     );
     assert.strictEqual(accountRows.rows[0].n, 1);
+    const configAccount = await publicConfig(other);
+    assert.strictEqual(configAccount.json.signals.enabled, true);
+    assert.strictEqual(configAccount.json.signals.sample_rate, 1);
 
     await db.query('UPDATE sites SET signals_sample_rate = 0.5 WHERE id = $1', [shop.siteId]);
+    const configHalf = await publicConfig(shop);
+    assert.strictEqual(configHalf.json.signals.enabled, true);
+    assert.strictEqual(configHalf.json.signals.sample_rate, 0.5);
     let keptId = null;
     let droppedId = null;
     for (let i = 0; i < 400 && (!keptId || !droppedId); i += 1) {
