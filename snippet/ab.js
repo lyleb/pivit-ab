@@ -158,6 +158,26 @@
  * Data Layer Variables. A gtag.js page with no Tag Manager still uses gtag.
  * The two are never both used for the same impression.
  *
+ * Signals page views: the experiments response may include signals, with
+ * enabled and a sample rate. When enabled is true, one page view is sent
+ * for the full load and one for each later address. The send is queued
+ * until after the variant is applied and the anti-flicker class is
+ * removed, and it uses sendBeacon, or fetch with keepalive when
+ * sendBeacon is missing. A missing signals field, or enabled not true,
+ * sends nothing. That is also how a cached older response behaves.
+ * Preview, the editor, device preview, and pivit_qa / v_pt visits send
+ * nothing. The body is the site key, the path (the query string is
+ * dropped apart from utm_source, utm_medium and utm_campaign), the
+ * referrer host (blank when it is this site), the device class, and the
+ * anonymous visitor id already stored for tests. Nothing else. Sampling
+ * uses that sample rate and the same visitor split as ingest, so the
+ * daily counts can be scaled back up. A throw is caught and does not
+ * affect the test. Consent is hasTrackingConsent(), the same gate as the
+ * rest of this file. That decision is made on the full page load. This
+ * change does not watch the banner for a later grant or denial. Without
+ * consent, nothing is sent and a visitor id is not read or stored for a
+ * page view.
+ *
  * Click goals use one listener on the document, in the capture phase. The
  * selector is checked when the visitor clicks, so an element added after
  * load, or replaced by a later render, still converts. The listener does
@@ -217,6 +237,8 @@
  * listener is the one already installed; a newly applied test adds its
  * goals to it. data-spa="off" on the snippet tag leaves tests and URL goals
  * on full loads only. Send to GA4 still follows the address in that case.
+ * Signals page views follow the address too, including when data-spa is
+ * off. A burst of address writes still collapses into one page view.
  * An ab_edit or preview address is not re-checked and is not tracked.
  * In the editor, pushState and replaceState keep ab_edit and token on the
  * address, so a single-page app that rewrites the URL does not close it.
@@ -339,6 +361,11 @@
   api.sendPlannedImpressions = sendPlannedImpressions;
   api.watchAnalyticsConsent = watchAnalyticsConsent;
   api.bindSpaRouteChanges = bindSpaRouteChanges;
+  api.signalsConfigFrom = signalsConfigFrom;
+  api.signalsPageviewBody = signalsPageviewBody;
+  api.signalsKeepPageview = signalsKeepPageview;
+  api.deliverSignalsPageview = deliverSignalsPageview;
+  api.createSignalsReporter = createSignalsReporter;
   api.SPA_DEBOUNCE_MS = SPA_DEBOUNCE_MS;
   api.spaNavigationEnabled = spaNavigationEnabled;
   api.spaRecheckAllowed = spaRecheckAllowed;
@@ -451,6 +478,9 @@
   let ga4Config = null;
   let ga4Experiments = [];
   let ga4Reporting = false;
+  // Page views for Signals. Off until an experiments response says the
+  // site is on. A missing field leaves this empty, so nothing is sent.
+  const signalsReporter = createSignalsReporter();
   // Bump when editor.js changes so a cached copy cannot keep the old variant.
   const EDITOR_VERSION = '20261113b';
   // Bump when device-preview.js changes so a cached shell cannot skip JavaScript.
@@ -631,25 +661,6 @@
 
     // No known CMP detected at all — nothing to gate on, so run as normal.
     return true;
-  }
-
-  // Signals page views are not sent from this snippet. This helper is unwired:
-  // nothing in this file calls it, and it does not post to the API. When a
-  // later change sends a page view, that send must go through this helper so
-  // it keeps the hasTrackingConsent() check. A false result means send nothing
-  // and do not read or write a visitor id. That is the same gate as experiment
-  // tracking. A/B test events are never sampled. Sampling applies to Signals
-  // page views only, and only on the server.
-  function signalsPageviewBody() {
-    if (!hasTrackingConsent()) return null;
-    const path = String((location && location.pathname) || '/')
-      + String((location && location.search) || '');
-    return {
-      site: SITE_KEY || '',
-      path: path,
-      referrer: (typeof document !== 'undefined' && document.referrer) || '',
-      visitor_id: '',
-    };
   }
 
   function getVisitorId() {
@@ -1922,6 +1933,8 @@
       }
 
       rememberPublicGa4(data);
+      try { signalsReporter.remember(data); }
+      catch (err) { /* Signals stays off when the field cannot be read */ }
       if (customTrackingAllowed(mode)) customTracking = true;
 
       const visitorId = getVisitorId();
@@ -2003,6 +2016,8 @@
         // change into one of those must not enrol or send a view.
         if (nextMode.type === 'edit' || nextMode.type === 'preview') return;
         rewatchPendingChanges();
+        // Queued, so the page view does not sit in front of the re-check.
+        scheduleSignalsPageview(href);
         const token = navigationGate.start();
         fetch(publicExperimentsUrl(href, fetchAsTest), { cache: 'no-store' })
           .then(function (res) {
@@ -2014,6 +2029,8 @@
             if (!navigationGate.current(token, href, window.location.href)) return;
             if (!hasTrackingConsent()) return;
             rememberPublicGa4(next);
+            try { signalsReporter.remember(next); }
+            catch (err) { /* keep the previous Signals decision */ }
             watchAnalyticsConsent(window, reportGa4FromConsent);
             if (next && next.datalayer_events === true) watchDataLayer(window, noteDataLayerEvent);
             const delivered = deliverNavigation({
@@ -2046,7 +2063,14 @@
         });
       } else {
         // data-spa="off": tests and URL goals stay on the full load. GA4
-        // still follows the address, once per address, as before.
+        // still follows the address, once per address, as before. Signals
+        // follows it too. The same tenth-of-a-second collapse applies, so
+        // a burst of writes sends one page view for the address landed on.
+        const signalsRoute = createRouteSession({
+          initialKey: pageViewKey(window.location.href),
+          currentHref: function () { return window.location.href; },
+          onChange: function (href) { scheduleSignalsPageview(href); },
+        });
         bindSpaRouteChanges(window, function () {
           rewatchPendingChanges();
           const href = window.location.href;
@@ -2061,11 +2085,14 @@
               if (!navigationGate.current(token, href, window.location.href)) return;
               if (!hasTrackingConsent()) return;
               rememberPublicGa4(next);
+              try { signalsReporter.remember(next); }
+              catch (err) { /* keep the previous Signals decision */ }
               watchAnalyticsConsent(window, reportGa4FromConsent);
               if (next && next.datalayer_events === true) watchDataLayer(window, noteDataLayerEvent);
               reportExperienceImpressions((next && next.experiments) || [], href);
             })
             .catch(function () { /* a later address change can still report */ });
+          signalsRoute.schedule();
         });
       }
 
@@ -2078,6 +2105,9 @@
       // class on: the change is written before the next paint once the
       // element is in the document.
       revealPage();
+      // After the reveal, on a timer, so a page view cannot delay the
+      // variant or the anti-flicker class coming off.
+      scheduleSignalsPageview(window.location.href);
 
       // Check "visited a URL" goals on every page load — including pages with no
       // on-page experiment at all, e.g. a /thank-you confirmation page. A
@@ -3481,6 +3511,360 @@
     try { win.__pivitSpaBound = true; }
     catch (err) { /* the listeners are still in place for this document */ }
     return true;
+  }
+
+  // Signals page views. A/B test events are never sampled. Sampling here
+  // applies only to these page views, with the same visitor split as
+  // sampleUnit in src/signals.js, so a visitor this file sends is a visitor
+  // ingest keeps. The daily counts are scaled back by 1/sample_rate.
+  // Consent is hasTrackingConsent(), checked by reportSignalsNow before
+  // any visitor id is read. A false result means send nothing and do not read or write a visitor id.
+  // The snippet still decides consent on the full page load and does not
+  // watch the banner after that.
+  function signalsToken(value) {
+    if (value == null) return '';
+    const text = String(value).replace(/[\u0000-\u001f\u007f]/g, '').trim();
+    if (!text || text.indexOf('@') !== -1) return '';
+    return text.length > 80 ? text.slice(0, 80) : text;
+  }
+
+  function signalsVisitorId(value) {
+    if (value == null || value === '') return '';
+    const id = String(value).trim();
+    if (!/^[A-Za-z0-9_-]{8,80}$/.test(id)) return '';
+    return id;
+  }
+
+  function signalsDeviceClass(width) {
+    const n = Number(width);
+    if (!Number.isFinite(n) || !(n > 0)) return 'desktop';
+    if (n < 768) return 'mobile';
+    if (n < 1024) return 'tablet';
+    return 'desktop';
+  }
+
+  function signalsReferrerHost(referrer, pageHref) {
+    if (referrer == null || referrer === '') return '';
+    const raw = String(referrer).trim();
+    if (!raw || raw.length > 2000) return '';
+    let ref;
+    try { ref = new URL(raw); }
+    catch (err) { return ''; }
+    if (ref.protocol !== 'http:' && ref.protocol !== 'https:') return '';
+    let page = null;
+    try { page = new URL(String(pageHref || ''), ref); }
+    catch (err) { page = null; }
+    if (page && ref.origin === page.origin) return '';
+    const host = ref.hostname.toLowerCase().replace(/\.$/, '');
+    if (!host) return '';
+    return host.length > 253 ? host.slice(0, 253) : host;
+  }
+
+  function signalsPathFields(href) {
+    let url;
+    try { url = new URL(String(href || ''), 'https://pivitlab.invalid'); }
+    catch (err) { return null; }
+    let path = url.pathname || '/';
+    if (path.charAt(0) !== '/') path = '/' + path;
+    path = path.replace(/[\u0000-\u001f\u007f]/g, '');
+    if (!path) return null;
+    if (path.length > 200) path = path.slice(0, 200);
+    return {
+      path: path,
+      utm_source: signalsToken(url.searchParams.get('utm_source')),
+      utm_medium: signalsToken(url.searchParams.get('utm_medium')),
+      utm_campaign: signalsToken(url.searchParams.get('utm_campaign')),
+    };
+  }
+
+  // Missing, off, or an unreadable rate means send nothing. A cached older
+  // experiments response has no signals field, so it takes this path.
+  function signalsConfigFrom(data) {
+    const signals = data && data.signals;
+    if (!signals || typeof signals !== 'object' || Array.isArray(signals)) return null;
+    if (signals.enabled !== true) return null;
+    const rate = Number(signals.sample_rate);
+    if (!Number.isFinite(rate) || !(rate > 0) || rate > 1) return null;
+    return { enabled: true, sample_rate: rate };
+  }
+
+  function sha256Bytes(message) {
+    const K = [
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ];
+    const bytes = [];
+    const text = String(message);
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      if (c < 0x80) bytes.push(c);
+      else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+      else bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+    }
+    const bitLength = bytes.length * 8;
+    bytes.push(0x80);
+    while ((bytes.length % 64) !== 56) bytes.push(0);
+    const high = Math.floor(bitLength / 4294967296);
+    const low = bitLength >>> 0;
+    for (let shift = 24; shift >= 0; shift -= 8) bytes.push((high >>> shift) & 0xff);
+    for (let shift = 24; shift >= 0; shift -= 8) bytes.push((low >>> shift) & 0xff);
+    let h0 = 0x6a09e667;
+    let h1 = 0xbb67ae85;
+    let h2 = 0x3c6ef372;
+    let h3 = 0xa54ff53a;
+    let h4 = 0x510e527f;
+    let h5 = 0x9b05688c;
+    let h6 = 0x1f83d9ab;
+    let h7 = 0x5be0cd19;
+    function rotr(x, n) { return (x >>> n) | (x << (32 - n)); }
+    for (let offset = 0; offset < bytes.length; offset += 64) {
+      const w = new Array(64);
+      for (let i = 0; i < 16; i++) {
+        const j = offset + i * 4;
+        w[i] = ((bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3]) >>> 0;
+      }
+      for (let i = 16; i < 64; i++) {
+        const s0 = (rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3)) >>> 0;
+        const s1 = (rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10)) >>> 0;
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      let a = h0;
+      let b = h1;
+      let c = h2;
+      let d = h3;
+      let e = h4;
+      let f = h5;
+      let g = h6;
+      let h = h7;
+      for (let i = 0; i < 64; i++) {
+        const S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+        const ch = ((e & f) ^ ((~e) & g)) >>> 0;
+        const temp1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+        const S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+        const maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+        const temp2 = (S0 + maj) >>> 0;
+        h = g;
+        g = f;
+        f = e;
+        e = (d + temp1) >>> 0;
+        d = c;
+        c = b;
+        b = a;
+        a = (temp1 + temp2) >>> 0;
+      }
+      h0 = (h0 + a) >>> 0;
+      h1 = (h1 + b) >>> 0;
+      h2 = (h2 + c) >>> 0;
+      h3 = (h3 + d) >>> 0;
+      h4 = (h4 + e) >>> 0;
+      h5 = (h5 + f) >>> 0;
+      h6 = (h6 + g) >>> 0;
+      h7 = (h7 + h) >>> 0;
+    }
+    const out = [];
+    const words = [h0, h1, h2, h3, h4, h5, h6, h7];
+    for (let i = 0; i < words.length; i++) {
+      const word = words[i];
+      out.push((word >>> 24) & 0xff, (word >>> 16) & 0xff, (word >>> 8) & 0xff, word & 0xff);
+    }
+    return out;
+  }
+
+  function signalsSampleUnit(key) {
+    const bytes = sha256Bytes(key);
+    const n = (((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0);
+    return n / 4294967296;
+  }
+
+  function signalsKeepPageview(visitorId, rate) {
+    const sample = Number(rate);
+    if (!Number.isFinite(sample) || !(sample > 0)) return false;
+    if (sample >= 1) return true;
+    const id = signalsVisitorId(visitorId);
+    if (!id) return false;
+    return signalsSampleUnit(id) < sample;
+  }
+
+  // Returns the beacon body, or null when this page view must not be sent.
+  // Callers pass consent from hasTrackingConsent(). This helper does not
+  // read storage. Preview, the editor, device preview and test traffic
+  // are dropped here so a later change cannot send them by forgetting a check.
+  function signalsPageviewBody(input) {
+    try {
+      const opts = input || {};
+      if (opts.consent !== true) return null;
+      if (opts.preview === true || opts.edit === true || opts.devicePreview === true) return null;
+      if (opts.testTraffic === true) return null;
+      const config = opts.config;
+      if (!config || config.enabled !== true) return null;
+      const rate = Number(config.sample_rate);
+      if (!Number.isFinite(rate) || !(rate > 0) || rate > 1) return null;
+      const visitorId = signalsVisitorId(opts.visitorId);
+      if (!visitorId || visitorId.indexOf('v_pt') === 0) return null;
+      if (!signalsKeepPageview(visitorId, rate)) return null;
+      const site = opts.site == null ? '' : String(opts.site).trim();
+      if (!site) return null;
+      const fields = signalsPathFields(opts.href);
+      if (!fields) return null;
+      return {
+        site: site,
+        path: fields.path,
+        referrer: signalsReferrerHost(opts.referrer, opts.href),
+        utm_source: fields.utm_source,
+        utm_medium: fields.utm_medium,
+        utm_campaign: fields.utm_campaign,
+        device: signalsDeviceClass(opts.width),
+        visitor_id: visitorId,
+      };
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function deliverSignalsPageview(apiBase, body, transport) {
+    let payload = '';
+    try { payload = JSON.stringify(body); }
+    catch (err) { return false; }
+    if (!payload) return false;
+    const url = String(apiBase || '').replace(/\/$/, '') + '/api/signals/pv';
+    const via = transport || {};
+    let beacon = null;
+    if (typeof via.sendBeacon === 'function') beacon = via.sendBeacon;
+    else if (typeof navigator !== 'undefined' && navigator && typeof navigator.sendBeacon === 'function') {
+      beacon = function (target, data) { return navigator.sendBeacon(target, data); };
+    }
+    if (beacon) {
+      try {
+        let data = payload;
+        try {
+          if (typeof Blob === 'function') data = new Blob([payload], { type: 'application/json' });
+        } catch (err) { data = payload; }
+        if (beacon(url, data) !== false) return true;
+      } catch (err) { /* fetch with keepalive is the fallback */ }
+    }
+    const fetchFn = typeof via.fetch === 'function'
+      ? via.fetch
+      : (typeof fetch === 'function' ? fetch : null);
+    if (typeof fetchFn !== 'function') return false;
+    try {
+      Promise.resolve(fetchFn(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true,
+      })).catch(function () {});
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function createSignalsReporter() {
+    const sent = Object.create(null);
+    let config = null;
+    return {
+      remember: function (data) {
+        try { config = signalsConfigFrom(data); }
+        catch (err) { config = null; }
+      },
+      report: function (input) {
+        try {
+          const page = input || {};
+          const href = page.href == null ? '' : String(page.href);
+          const key = pageViewKey(href);
+          if (!key || sent[key]) return null;
+          const body = signalsPageviewBody({
+            config: page.config === undefined ? config : page.config,
+            consent: page.consent,
+            preview: page.preview,
+            edit: page.edit,
+            devicePreview: page.devicePreview,
+            testTraffic: page.testTraffic,
+            href: href,
+            referrer: page.referrer,
+            visitorId: page.visitorId,
+            width: page.width,
+            site: page.site,
+          });
+          if (!body) return null;
+          sent[key] = 1;
+          try { deliverSignalsPageview(page.apiBase, body, page.transport); }
+          catch (err) { /* the address is already counted, and is not retried */ }
+          return body;
+        } catch (err) {
+          return null;
+        }
+      },
+    };
+  }
+
+  function signalsStoredVisitorId() {
+    try {
+      if (typeof localStorage === 'undefined' || !localStorage || typeof localStorage.getItem !== 'function') return '';
+      return localStorage.getItem(VISITOR_KEY) || '';
+    } catch (err) {
+      return '';
+    }
+  }
+
+  // Consent is decided on the full page load. A visitor without it never
+  // reaches the live call, and this file does not watch the banner for a
+  // later grant or denial. This change does not add that watch.
+  function reportSignalsNow(href) {
+    try {
+      if (!hasTrackingConsent()) return null;
+      const pageHref = href == null ? ((window.location && window.location.href) || '') : String(href);
+      const mode = modeFromHref(pageHref);
+      let devicePreview = false;
+      if (mode.type === 'preview') {
+        try {
+          const params = new URL(pageHref, 'https://pivitlab.invalid').searchParams;
+          devicePreview = !!previewDevice(lastQuery(params, 'pivit_device'));
+        } catch (err) { devicePreview = false; }
+      }
+      let referrer = '';
+      try { referrer = (typeof document !== 'undefined' && document.referrer) || ''; }
+      catch (err) { referrer = ''; }
+      let width = 0;
+      try {
+        width = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
+      } catch (err) { width = 0; }
+      return signalsReporter.report({
+        consent: true,
+        preview: mode.type === 'preview',
+        edit: mode.type === 'edit',
+        devicePreview: devicePreview,
+        testTraffic: visitorLooksLikeTest(),
+        href: pageHref,
+        referrer: referrer,
+        visitorId: signalsStoredVisitorId(),
+        width: width,
+        site: SITE_KEY,
+        apiBase: API_BASE,
+      });
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function scheduleSignalsPageview(href) {
+    const pageHref = href;
+    try {
+      const timer = setTimeout(function () {
+        reportSignalsNow(pageHref);
+      }, 0);
+      if (timer && typeof timer.unref === 'function') {
+        try { timer.unref(); } catch (err) { /* browser timer */ }
+      }
+    } catch (err) {
+      reportSignalsNow(pageHref);
+    }
   }
 
   // Hoisted. Node can require this file and read the return value; the boot

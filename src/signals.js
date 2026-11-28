@@ -12,10 +12,14 @@
 // own fields. Any other query parameter is dropped, so a click id or an
 // email in the URL is not written.
 //
-// Consent: this module does not decide consent. The live snippet does not
-// call this yet. When a later change wires collection into /snippet/ab.js,
-// that call must sit behind the same hasTrackingConsent() gate as experiment
-// tracking, and it must send nothing when that gate returns false.
+// Consent: this module does not decide consent. /snippet/ab.js sends a page
+// view only after hasTrackingConsent() returns true, and it sends nothing
+// when that gate is false. It does not read or write a visitor id for
+// Signals in that case. Preview, the editor, device preview and test
+// traffic are not sent. The snippet samples with the same visitor split
+// as keepPageview, so the rows that arrive are the ones this module keeps.
+// The stored sample rate is still the site's rate, and the roll-up scales
+// counts by its inverse.
 
 const crypto = require('crypto');
 
@@ -158,9 +162,33 @@ function scaledCounts(rows) {
   };
 }
 
-// Unwired collector shape for a later snippet change. It does not send
-// anything. Callers must already have passed hasTrackingConsent(); this
-// helper does not check consent because it does not run in the browser.
+// Omitted from the experiments response when this is null. The snippet
+// treats a missing field as off, including a cached older response.
+function publicSignalsConfig(row) {
+  if (!signalsOn(row)) return null;
+  const rate = Number(row.signals_sample_rate);
+  if (!Number.isFinite(rate) || !(rate > 0) || rate > 1) return null;
+  return { enabled: true, sample_rate: rate };
+}
+
+async function publicSignalsForScope(db, scope) {
+  if (!db || typeof db.query !== 'function') return null;
+  if (!scope || scope.ok === false || !scope.siteId || !scope.accountId) return null;
+  const { rows } = await db.query(
+    `SELECT s.signals_enabled AS site_enabled,
+            a.signals_enabled AS account_enabled,
+            s.signals_sample_rate
+     FROM sites s
+     JOIN accounts a ON a.id = s.account_id
+     WHERE s.id = $1 AND a.id = $2`,
+    [scope.siteId, scope.accountId]
+  );
+  return publicSignalsConfig(rows[0]);
+}
+
+// Body shape shared with the snippet. It does not send anything. Callers
+// must already have passed hasTrackingConsent(); this helper does not
+// check consent because it does not run in the browser.
 function signalsPageviewBody(input) {
   const source = input || {};
   const path = normalisePath(source.path, source);
@@ -189,4 +217,6 @@ module.exports = {
   signalsOn,
   scaledCounts,
   signalsPageviewBody,
+  publicSignalsConfig,
+  publicSignalsForScope,
 };

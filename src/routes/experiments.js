@@ -37,6 +37,7 @@ const { refreshDemoPlan } = require('../demo-sample');
 const { noteSnippetSeen, noteInstallCheck, noteQaPreview, installCheckPayload } = require('../site-verify');
 const { publicGa4ForScope } = require('../ga4');
 const { publicDatalayerEvents } = require('../datalayer-events');
+const { publicSignalsForScope } = require('../signals');
 const { parseCreateIntegrationFlags, parseExperimentIntegrations } = require('../experiment-integrations');
 const { recordAudit } = require('../audit');
 const { normaliseStatusChange } = require('../experiment-status');
@@ -202,10 +203,14 @@ router.get('/', async (req, res) => {
       });
     }
     // An archived agency keeps its data, but the snippet must not run anything.
-    // No experiments, no GA4 id, and no dataLayer flag. Restore serves again.
+    // No experiments, no GA4 id, no dataLayer flag, and no Signals field.
+    // Restore serves again.
     if (scope.archived) return res.json({ experiments: [] });
-    const ga4 = await publicGa4ForScope(db, scope);
-    const datalayerEvents = await publicDatalayerEvents(db, scope);
+    const [ga4, datalayerEvents, signalsConfig] = await Promise.all([
+      publicGa4ForScope(db, scope),
+      publicDatalayerEvents(db, scope),
+      publicSignalsForScope(db, scope),
+    ]);
     const sendPublic = (body) => {
       const list = body && Array.isArray(body.experiments) ? body.experiments : [];
       // The measurement id stays { measurement_id } so a cached older snippet
@@ -214,6 +219,9 @@ router.get('/', async (req, res) => {
       const anyGa4 = list.some((row) => row && row.ga4_enabled !== false);
       if (ga4 && ga4.measurement_id && anyGa4) body.ga4 = { measurement_id: ga4.measurement_id };
       if (datalayerEvents) body.datalayer_events = true;
+      // Omitted when Signals is off, so a switched-off site and a cached
+      // older response look the same to the snippet. It then sends nothing.
+      if (signalsConfig) body.signals = signalsConfig;
       return res.json(body);
     };
 
