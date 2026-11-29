@@ -132,7 +132,7 @@ The password page at the unlisted address is only a fallback for the platform ad
 5. Archived and deleted people drop out of the user filter, so old names do not pile up. The rows stay in the log.
 6. After a delete, those rows name them as "Deleted user" and a short code, not their email or username.
 
-**Sign out everywhere**, at the bottom of the sidebar, ends your other sessions.
+**Sign out everywhere** ends your other sessions. On a wide screen it is at the bottom of the sidebar. On a narrow screen it is at the bottom of the page, with Help, Privacy, Terms and Log out.
 
 ## Single-page apps
 

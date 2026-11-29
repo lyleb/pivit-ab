@@ -537,6 +537,9 @@ navOrder.forEach((label) => {
   navAt = next;
 });
 assert.ok(!sidebarNav.includes('href="/help.html"'));
+assert.ok(dashboard.includes('function placeSidebarFoot()'));
+assert.ok(dashboard.includes('.app-shell > .sidebar-foot'));
+assert.ok(dashboard.includes('.sidebar > .sidebar-foot { display: none; }'));
 const sidebarFoot = dashboard.slice(dashboard.indexOf('class="sidebar-foot"'), dashboard.indexOf('class="main-area"'));
 const footOrder = ['>Help</a>', '>Privacy</a>', '>Terms</a>', '>Sign out everywhere</button>', '>Log out</button>'];
 let footAt = -1;

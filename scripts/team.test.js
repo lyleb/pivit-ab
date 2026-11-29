@@ -117,6 +117,8 @@ assert.ok(!teamPage.includes('Client login'));
 assert.ok(admin.includes('class="team-email"'));
 assert.ok(admin.includes('#team-people-table .team-email { overflow-wrap: anywhere; }'));
 assert.ok(admin.includes('#page-team .team-people-scroll { overflow: visible; }'));
-assert.ok(admin.includes('grid-template-areas: "brand" "logout" "nav"'));
+assert.ok(admin.includes('function placeSidebarFoot()'));
+assert.ok(admin.includes('shell.appendChild(foot)'));
+assert.ok(!admin.includes('grid-template-areas: "brand" "logout" "nav"'));
 
 console.log('team tests passed');

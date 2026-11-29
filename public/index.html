@@ -454,18 +454,26 @@
     .app-shell { flex-direction: column; }
     .sidebar {
       width: 100%; max-width: 100%; min-width: 0; height: auto; position: sticky; top: 0; z-index: 40;
-      display: grid; grid-template-columns: 1fr auto; grid-template-areas: "brand logout" "nav nav";
-      gap: 4px 8px; padding: calc(8px + env(safe-area-inset-top)) 12px 10px;
+      display: flex; flex-direction: column;
+      gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 12px 10px;
       border-right: none; border-bottom: 1px solid var(--border);
     }
-    .brand { grid-area: brand; margin: 0; padding: 0; align-self: center; }
+    .brand { margin: 0; padding: 0; }
     .sidebar .brand-logo { height: 28px; }
-    .sidebar-foot { grid-area: logout; margin: 0; padding: 0; align-self: center; }
-    .sidebar-foot .nav-item {
-      width: auto; border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; min-height: 40px; color: var(--ink);
+    /* Until the script moves them, keep the utility links out of the top bar. */
+    .sidebar > .sidebar-foot { display: none; }
+    .app-shell > .sidebar-foot {
+      order: 2;
+      display: flex; flex-direction: column; align-items: stretch; gap: 0;
+      margin: 0; padding: 8px 8px calc(16px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--border); background: var(--sidebar);
+    }
+    .app-shell > .sidebar-foot .nav-item {
+      width: 100%; border: none; border-radius: 8px; min-height: 44px; padding: 10px 12px;
+      justify-content: flex-start; text-align: left; white-space: normal; color: var(--text-muted);
     }
     .sidebar-nav {
-      grid-area: nav; flex-direction: row; align-items: center; gap: 4px;
+      flex: none; flex-direction: row; align-items: center; gap: 4px;
       overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
       -webkit-overflow-scrolling: touch;
     }
@@ -476,7 +484,7 @@
     .audit-filters, .users-filters { grid-template-columns: 1fr; }
     .users-actions { width: 100%; }
     .users-actions button { min-height: 44px; flex: 1 1 calc(50% - 6px); }
-    .main-area { padding: 20px 16px 64px; }
+    .main-area { order: 1; padding: 20px 16px 28px; }
     .grid-2, .detail-top, .page-head { grid-template-columns: 1fr; display: flex; flex-direction: column; }
     .goal-row { grid-template-columns: 1fr; }
     .activity-row { flex-wrap: wrap; }
@@ -503,25 +511,7 @@
      keeps a sticky narrow first column and a vertical rule, which crushes
      names. Emails may break anywhere; names and usernames stay whole words. */
   @media (max-width: 640px) {
-    .sidebar {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas: "brand" "logout" "nav";
-      row-gap: 8px;
-    }
     .brand { min-width: 0; }
-    .sidebar-foot {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-self: stretch;
-      min-width: 0;
-    }
-    .sidebar-foot .nav-item {
-      flex: 1 1 100%;
-      justify-content: center;
-      text-align: center;
-      white-space: normal;
-    }
     #page-team .team-people-scroll { overflow: visible; }
     #team-people-table { min-width: 0; width: 100%; }
     .table-scroll #team-people-table th:first-child,
@@ -1394,6 +1384,21 @@
     </div>
   </div>
 </div>
+<script>
+(function () {
+  var narrow = window.matchMedia('(max-width: 860px)');
+  var foot = document.querySelector('.sidebar-foot');
+  var shell = document.querySelector('.app-shell');
+  var sidebar = document.querySelector('.sidebar');
+  function placeSidebarFoot() {
+    if (!foot || !shell || !sidebar) return;
+    if (narrow.matches) shell.appendChild(foot);
+    else sidebar.appendChild(foot);
+  }
+  placeSidebarFoot();
+  if (narrow.addEventListener) narrow.addEventListener('change', placeSidebarFoot);
+})();
+</script>
 
 <div id="team-confirm" class="modal-backdrop">
   <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="team-confirm-title">
