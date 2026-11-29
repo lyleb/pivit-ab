@@ -231,10 +231,16 @@
   }
 
   // Visible role names. The session role and the database columns stay as they are.
-  function roleBadgeLabel({ superadmin, membership, viewer } = {}) {
+  function roleBadgeLabel({ superadmin, membership, viewer, site_grants } = {}) {
     if (viewer === true) return 'Viewer';
     if (superadmin === true) return 'Platform admin';
     if (membership === 'member') return 'Member';
+    if (membership === 'collaborator') {
+      const kind = collaboratorKind({ membership, site_grants });
+      if (kind === 'edit') return 'Edit';
+      if (kind === 'view') return 'View';
+      return '';
+    }
     return 'Owner';
   }
 
@@ -1270,6 +1276,81 @@
   }
 
   const VIEW_ONLY_NOTE = 'You have view-only access. Ask an Owner to make changes.';
+  const COLLABORATOR_EMPTY = 'You don\'t have a site yet. Ask the owner to give you access.';
+
+  // A collaborator is Edit if any grant is Edit, View if every grant is View,
+  // and none when they can sign in but no site is left. Owners, Members and
+  // a support view are not collaborators here.
+  function collaboratorKind(me) {
+    if (!me || me.membership !== 'collaborator') return '';
+    if (me.superadmin === true) return '';
+    if (me.view_as && me.view_as.id) return '';
+    const grants = Array.isArray(me.site_grants) ? me.site_grants : [];
+    let edit = false;
+    let view = false;
+    grants.forEach((grant) => {
+      if (!grant) return;
+      if (grant.role === 'editor') edit = true;
+      else if (grant.role === 'viewer') view = true;
+    });
+    if (edit) return 'edit';
+    if (view) return 'view';
+    return 'none';
+  }
+
+  // Sidebar labels, then the links that stay at the bottom. Null means the
+  // person is not a collaborator, so the existing Owner and Member nav stays.
+  function visibleNav(me) {
+    const kind = collaboratorKind(me);
+    if (!kind) return null;
+    const foot = ['Help', 'Privacy', 'Terms', 'Sign out everywhere', 'Log out'];
+    if (kind === 'none') return ['Home'].concat(foot);
+    if (kind === 'view') return ['Home', 'Preview & manage', 'Signals'].concat(foot);
+    return ['Home', 'Create experiment', 'Preview & manage', 'Start & pause', 'Signals'].concat(foot);
+  }
+
+  function canEditSite(me, siteId) {
+    if (collaboratorKind(me) !== 'edit' || !siteId) return false;
+    const id = String(siteId).toLowerCase();
+    return (me.site_grants || []).some((grant) => (
+      grant && grant.role === 'editor' && String(grant.site_id).toLowerCase() === id
+    ));
+  }
+
+  function canCreateExperiment(me) {
+    if (canChangeAgency(me)) return true;
+    return collaboratorKind(me) === 'edit';
+  }
+
+  function showViewOnlyBanner(me) {
+    if (!me || canChangeAgency(me)) return false;
+    if (me.membership === 'member') return true;
+    return collaboratorKind(me) === 'view';
+  }
+
+  function grantChipLabels(person) {
+    if (!person || person.role !== 'collaborator') return [];
+    return (person.site_grants || []).map((grant) => ({
+      name: grant && grant.name ? String(grant.name) : '',
+      label: grantWord(grant && grant.role),
+    })).filter((chip) => chip.name && chip.label);
+  }
+
+  function accessRequestLine(request) {
+    const name = request && String(request.name || '').trim();
+    return (name || 'Someone') + ' requested access';
+  }
+
+  function grantRemoveConfirm(person, grant) {
+    const who = personIdentity(person).primary || 'this person';
+    const site = grant && grant.name ? String(grant.name) : 'this site';
+    return {
+      title: 'Remove this site?',
+      confirm: 'Remove',
+      danger: true,
+      body: 'Remove ' + site + ' from ' + who + '? They lose that site only.',
+    };
+  }
 
   // Owners, the emergency password, and a platform admin can change the agency.
   // A Member cannot. A support view cannot. A Viewer cannot.
@@ -1789,6 +1870,16 @@
     supportViewCopy,
     roleBadgeLabel,
     membershipWord,
+    grantWord,
+    COLLABORATOR_EMPTY,
+    collaboratorKind,
+    visibleNav,
+    canEditSite,
+    canCreateExperiment,
+    showViewOnlyBanner,
+    grantChipLabels,
+    accessRequestLine,
+    grantRemoveConfirm,
     auditActorLabel,
     OWNER_PASSWORD_BANNER,
     showOwnerPasswordBanner,

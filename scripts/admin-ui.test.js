@@ -550,6 +550,52 @@ footOrder.forEach((label) => {
 });
 assert.ok(dashboard.includes('aria-current'));
 assert.ok(dashboard.includes('group.hidden'));
+assert.strictEqual(ui.grantWord('editor'), 'Edit');
+assert.strictEqual(ui.grantWord('viewer'), 'View');
+assert.deepStrictEqual(ui.grantChipLabels({
+  role: 'owner',
+  site_grants: [{ name: 'Shop', role: 'editor' }],
+}), []);
+assert.deepStrictEqual(ui.grantChipLabels({
+  role: 'collaborator',
+  site_grants: [
+    { name: 'Shop', role: 'editor' },
+    { name: 'Blog', role: 'viewer' },
+  ],
+}), [
+  { name: 'Shop', label: 'Edit' },
+  { name: 'Blog', label: 'View' },
+]);
+assert.strictEqual(
+  ui.COLLABORATOR_EMPTY,
+  "You don't have a site yet. Ask the owner to give you access."
+);
+assert.ok(dashboard.includes(ui.COLLABORATOR_EMPTY));
+assert.ok(ui.grantRemoveConfirm(
+  { email: 'ada@example.co.uk', kind: 'user' },
+  { name: 'Shop' }
+).body.includes('They lose that site only.'));
+const foot = ['Help', 'Privacy', 'Terms', 'Sign out everywhere', 'Log out'];
+assert.deepStrictEqual(ui.visibleNav({
+  membership: 'collaborator',
+  site_grants: [{ site_id: 'shop', role: 'editor' }],
+}), ['Home', 'Create experiment', 'Preview & manage', 'Start & pause', 'Signals'].concat(foot));
+assert.deepStrictEqual(ui.visibleNav({
+  membership: 'collaborator',
+  site_grants: [{ site_id: 'shop', role: 'viewer' }, { site_id: 'blog', role: 'viewer' }],
+}), ['Home', 'Preview & manage', 'Signals'].concat(foot));
+assert.deepStrictEqual(ui.visibleNav({
+  membership: 'collaborator',
+  site_grants: [],
+}), ['Home'].concat(foot));
+assert.strictEqual(ui.visibleNav({ membership: 'owner', site_grants: [] }), null);
+assert.strictEqual(ui.visibleNav({ membership: 'member' }), null);
+assert.strictEqual(ui.roleBadgeLabel({ membership: 'collaborator', site_grants: [{ role: 'editor' }] }), 'Edit');
+assert.strictEqual(ui.roleBadgeLabel({ membership: 'collaborator', site_grants: [{ role: 'viewer' }] }), 'View');
+assert.strictEqual(ui.roleBadgeLabel({ membership: 'collaborator', site_grants: [] }), '');
+assert.ok(dashboard.includes('UI.visibleNav'));
+assert.ok(dashboard.includes('id="team-access"'));
+assert.ok(!dashboard.includes('id="team-role"'));
 assert.ok(dashboard.includes('id="sites-signals-help"'));
 assert.ok(dashboard.includes('UI.SIGNALS_HELP'));
 assert.ok(!dashboard.includes('Pivitlab'));

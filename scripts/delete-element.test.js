@@ -25,7 +25,13 @@ const experiments = fs.readFileSync(path.join(__dirname, '../src/routes/experime
 assert.ok(dashboard.includes('function variantChangeLines'));
 assert.ok(dashboard.includes('function wizardChangeLines'));
 assert.ok(dashboard.includes('UI.describeChange'));
-assert.ok(dashboard.includes("if (hash === '#create' && !agencyCanChange())"));
+assert.ok(dashboard.includes("if (hash === '#create' && !UI.canCreateExperiment(sessionMe))"));
+assert.strictEqual(ui.canCreateExperiment({ membership: 'member' }), false);
+assert.strictEqual(ui.canCreateExperiment({ membership: 'owner' }), true);
+assert.strictEqual(ui.canCreateExperiment({
+  membership: 'collaborator',
+  site_grants: [{ site_id: 's', role: 'viewer' }],
+}), false);
 assert.ok(dashboard.includes('data-manage="edit"'));
 assert.ok(!dashboard.includes('Delete element'));
 const editRoute = experiments.indexOf("router.post('/:id/variants/:variantId/edit-link'");

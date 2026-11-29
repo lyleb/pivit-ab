@@ -6,7 +6,7 @@ Three kinds of people use pivitlab. The badge next to the logo tells you which o
 
 1. Look at the badge next to the pivitlab logo.
 2. **Platform admin** can see every agency. The badge says Platform admin. This person has the Users screen, can make an invite code for a new agency, and can open a read-only support view of another agency.
-3. An **agency** is one company on pivitlab. People in it are an **Owner** or a **Member**. The badge says Owner or Member. An Owner can create, edit, delete, start, pause, conclude and archive tests, variants and goals, use the editor, change sites, switch Signals on or off, change Integrations for GA4 and dataLayer, clear or restore test traffic, and invite or change the team. A Member can read Home, Integrations, experiments, results including the funnel, Signals, the audit log and Help, and can preview variants. A Member cannot make those changes. The page says: You have view-only access. Ask an Owner to make changes.
+3. An **agency** is one company on pivitlab. People in it are an **Owner** or a **Member**. The badge says Owner or Member. An Owner can create, edit, delete, start, pause, conclude and archive tests, variants and goals, use the editor, change sites, switch Signals on or off, change Integrations for GA4 and dataLayer, clear or restore test traffic, and invite or change the team. A Member can read Home, Integrations, experiments, results including the funnel, Signals, the audit log and Help, and can preview variants. A Member cannot make those changes. The page says: You have view-only access. Ask an Owner to make changes. An Owner can also invite someone onto a site as Edit or View. That person is not an Owner or a Member. If they can edit a site, the badge says Edit. If they can only view, it says View.
 4. A **Viewer** is a read-only login for results. The badge says Viewer. A Viewer sees only the tests an Owner has assigned to them. They sign in with a username and password, not an email.
 
 The names stored in the database stay as they are (`accounts`, `clients`, session role `client`). On screen the names are Platform admin, Agency, Owner, Member and Viewer.
@@ -72,7 +72,7 @@ A **new agency** starts from a code made by a Platform admin:
 A **colleague** joins an agency that already exists. An Owner does this from Team:
 
 1. Open **Team** under Profile.
-2. Under **Invite someone**, enter their work email and choose Member or Owner.
+2. Under **Invite someone**, enter their work email, choose one or more sites, and choose Edit or View.
 3. Choose **Email the invite**, or **Create a link** if you would rather copy it. The link is shown once.
 4. They open the link and press **Join this agency**. You can open this link as often as you like. It’s used up once you join. The link lasts 7 days. pivitlab emails a 6-digit code to the invited address. The code lasts 15 minutes. The join finishes when they enter that code, including when they already use pivitlab.
 5. Joining adds them to this agency. It does not create a new one. If they already use pivitlab, they are added to this agency. The code proves they can read that email. pivitlab does not sign them in from the link alone.
@@ -92,6 +92,16 @@ You cannot invite an address that is suspended or deleted. If they are already i
 8. **Suspend** signs that Viewer out straight away. They cannot sign in until you choose **Unsuspend**. **Archive** hides them from this agency's lists. They can still sign in until you suspend them. **Restore** puts them back. Tick **Show archived** to see them.
 9. Assign a Viewer to a test from that test's Settings tab, under Viewer. Leave it empty to keep the test internal. They only see the tests you assign.
 10. Home also has a **Viewers** button. An Owner can create a Viewer, rename one, reset a password, or delete the login there. Delete removes that login and unassigns their tests. The tests stay. That is not the same as Delete on the Users screen.
+
+### Inviting someone to a site
+
+An Owner does this from **Invite someone**, under the people list. Choose the sites and Edit or View, then **Email the invite** or **Create a link**. The Owner's row reads Owner, with no site chips. Each invited person shows the site name and an Edit or View chip. Changing the chip saves straight away. **Remove** on a site means they lose that site only.
+
+Pending invites show the email, the sites and the chip, with **Resend** and **Revoke**.
+
+If someone asked for access, their name and the website they typed appear above the list. **Approve** asks for a site and Edit or View, then emails the invite. **Decline** sends no email.
+
+Someone with Edit can create and change tests on that site, and can start and pause them. Someone with View can read and preview. The page says: You have view-only access. Ask an Owner to make changes. Integrations, the audit log, Team and Users stay with the Owner. Signals can be read. The Signals switch stays with the Owner. With no site, Home says: You don't have a site yet. Ask the owner to give you access.
 
 ## How sign-in works
 
