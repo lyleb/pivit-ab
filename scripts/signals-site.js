@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Turn Signals on or off for one site, or set its sample rate.
 //
-// There is no dashboard switch yet. This is the way to enable Signals for
-// a single site, including the Fernhill test site:
+// An Owner can do the on/off switch in the dashboard, under Sites, and on
+// the Signals page. This script is the same change from the command line,
+// including for the Fernhill test site:
 //
 //   DATABASE_URL=postgres://… node scripts/signals-site.js --domain demo.pivitlab.com --on
 //

@@ -6,7 +6,7 @@ Three kinds of people use pivitlab. The badge next to the logo tells you which o
 
 1. Look at the badge next to the pivitlab logo.
 2. **Platform admin** can see every agency. The badge says Platform admin. This person has the Users screen, can make an invite code for a new agency, and can open a read-only support view of another agency.
-3. An **agency** is one company on pivitlab. People in it are an **Owner** or a **Member**. The badge says Owner or Member. An Owner can create, edit, delete, start, pause, conclude and archive tests, variants and goals, use the editor, change sites, change Integrations for GA4 and dataLayer, clear or restore test traffic, and invite or change the team. A Member can read Home, Integrations, experiments, results including the funnel, the audit log and Help, and can preview variants. A Member cannot make those changes. The page says: You have view-only access. Ask an Owner to make changes.
+3. An **agency** is one company on pivitlab. People in it are an **Owner** or a **Member**. The badge says Owner or Member. An Owner can create, edit, delete, start, pause, conclude and archive tests, variants and goals, use the editor, change sites, switch Signals on or off, change Integrations for GA4 and dataLayer, clear or restore test traffic, and invite or change the team. A Member can read Home, Signals, Integrations, experiments, results including the funnel, the audit log and Help, and can preview variants. A Member cannot make those changes. The page says: You have view-only access. Ask an Owner to make changes.
 4. A **Viewer** is a read-only login for results. The badge says Viewer. A Viewer sees only the tests an Owner has assigned to them. They sign in with a username and password, not an email.
 
 The names stored in the database stay as they are (`accounts`, `clients`, session role `client`). On screen the names are Platform admin, Agency, Owner, Member and Viewer.
@@ -370,3 +370,19 @@ If the site loads gtag.js and does not use Tag Manager, you do not add a tag. pi
 - The event is missing. The test may not be running, or the page address does not match the test's URL rule. Paid plan or Send to GA4 may be off, or the experiment's Send to GA4 tickbox may be unticked. Analytics consent may not be granted. A visit with ?pivit_qa=1 is not sent.
 - The values are undefined. The Data Layer Variable names must match exactly: exp_variant_string, experiment_id, experiment_name, variant_id, variant_name.
 - The visit is counted twice. Do not add both a gtag event and a Tag Manager tag for experience_impression. pivitlab sends only one of them.
+
+## Signals
+
+Signals counts visits, top pages and sources. It respects the site's cookie consent. It is a £10 a month bolt-on. pivitlab does not take payment for it from this screen.
+
+An Owner switches it on for a site under Sites on Home. The same switch is on the Signals page. A Member can open Signals and see whether it is on. A Member cannot switch it.
+
+Choose Last 7 days or Last 30 days. The page shows the visits for that range, a day-by-day chart, the top pages and the top sources. Visits from today are included before the nightly roll-up. If Signals is off, the page says so. If it is on and nobody has visited yet, data appears once visits come in.
+
+The snippet already on the site sends the visits. You do not add another tag. Switching it on in the dashboard is enough. From a machine that can reach the database, this does the same thing:
+
+```
+DATABASE_URL=postgres://… node scripts/signals-site.js --domain demo.pivitlab.com --on
+```
+
+`--off` switches that site off. `--sample-rate` sets how many visits are kept. The dashboard leaves the sample rate as it is.

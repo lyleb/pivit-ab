@@ -491,4 +491,32 @@ const siteChange = dashboard.slice(dashboard.indexOf("if (id === 'wizard-site')"
 assert.ok(siteChange.includes('refreshWizardDomainWarning'));
 assert.ok(siteChange.includes('wizard.siteId'));
 
+assert.strictEqual(
+  ui.SIGNALS_HELP,
+  'Signals counts visits, top pages and sources. It respects the site\'s cookie consent. It is a £10 a month bolt-on.'
+);
+assert.strictEqual(ui.SIGNALS_WAITING, 'Data appears here once visits come in.');
+assert.ok(ui.SIGNALS_OFF_MEMBER.includes('Owner'));
+assert.strictEqual(ui.signalsSampleNote(1), 'Sample rate: every visit');
+assert.strictEqual(ui.signalsSampleNote(0.5), 'Sample rate: 50% of visits');
+assert.strictEqual(ui.signalsVisitsLabel(1), '1 visit');
+assert.strictEqual(ui.signalsVisitsLabel(1200), '1,200 visits');
+assert.strictEqual(ui.auditActionLabel('signals_settings'), 'Updated Signals');
+assert.strictEqual(ui.auditDetailText({ action: 'signals_settings', detail: { enabled: false } }), 'Off');
+const chart = ui.signalsChartHtml([
+  { day: '2026-11-28', visits: 0 },
+  { day: '2026-11-29', visits: 4 },
+]);
+assert.ok(chart.includes('role="img"'));
+assert.ok(chart.includes('28 Nov'));
+assert.ok(chart.includes('29 Nov'));
+const table = ui.signalsTableHtml([{ path: '<script>', visits: 2 }], 'path');
+assert.ok(table.includes('&lt;script&gt;'));
+assert.ok(!table.includes('<script>'));
+assert.ok(dashboard.includes('id="page-signals"'));
+assert.ok(dashboard.includes('id="nav-page-signals"'));
+assert.ok(dashboard.includes('id="sites-signals-help"'));
+assert.ok(dashboard.includes('UI.SIGNALS_HELP'));
+assert.ok(!dashboard.includes('Pivitlab'));
+
 console.log('admin-ui tests passed');

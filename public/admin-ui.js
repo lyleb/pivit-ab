@@ -620,6 +620,7 @@
     'viewer.deleted': 'Deleted a Viewer',
     ga4_settings: 'Updated Send to GA4',
     datalayer_events: 'Updated dataLayer events',
+    signals_settings: 'Updated Signals',
     experiment_integrations: 'Updated test integrations',
     paid_plan: 'Changed the paid plan',
     agency_archive: 'Archived an agency',
@@ -667,6 +668,9 @@
     }
     if (entry && entry.action === 'datalayer_events') {
       return detail.datalayer_events === true ? 'On' : 'Off';
+    }
+    if (entry && entry.action === 'signals_settings') {
+      return detail.enabled === true ? 'On' : 'Off';
     }
     if (entry && entry.action === 'experiment_integrations') {
       const name = detail.name ? `${detail.name}. ` : '';
@@ -1662,6 +1666,59 @@
     return `${n} sites switched on`;
   }
 
+  const SIGNALS_HELP = 'Signals counts visits, top pages and sources. It respects the site\'s cookie consent. It is a £10 a month bolt-on.';
+  const SIGNALS_WAITING = 'Data appears here once visits come in.';
+  const SIGNALS_OFF = 'Signals is off for this site.';
+  const SIGNALS_OFF_MEMBER = 'Signals is off for this site. An Owner can switch it on.';
+  const SIGNALS_AGENCY_NOTE = 'This agency counts visits on every site.';
+
+  function signalsSampleNote(rate) {
+    const n = Number(rate);
+    if (!Number.isFinite(n) || n >= 1) return 'Sample rate: every visit';
+    const pct = Math.round(n * 1000) / 10;
+    const shown = Number.isInteger(pct) ? String(pct) : String(pct);
+    return `Sample rate: ${shown}% of visits`;
+  }
+
+  function signalsDayLabel(iso) {
+    const parts = String(iso || '').split('-').map(Number);
+    if (parts.length !== 3 || parts.some((n) => !n)) return String(iso || '');
+    const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+    return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  }
+
+  function signalsVisitsLabel(count) {
+    const n = Number(count) || 0;
+    return `${n.toLocaleString('en-GB')} ${n === 1 ? 'visit' : 'visits'}`;
+  }
+
+  function signalsChartHtml(series) {
+    const rows = Array.isArray(series) ? series : [];
+    if (!rows.length) return '';
+    const max = rows.reduce((n, row) => Math.max(n, Number(row.visits) || 0), 0);
+    const total = rows.reduce((n, row) => n + (Number(row.visits) || 0), 0);
+    const first = signalsDayLabel(rows[0].day);
+    const last = signalsDayLabel(rows[rows.length - 1].day);
+    const bars = rows.map((row) => {
+      const visits = Number(row.visits) || 0;
+      const pct = max > 0 ? Math.max(visits > 0 ? 4 : 0, Math.round((visits / max) * 100)) : 0;
+      const label = `${signalsDayLabel(row.day)}, ${visits === 1 ? '1 visit' : `${visits.toLocaleString('en-GB')} visits`}`;
+      return `<div class="signals-col"><div class="signals-bar" style="height:${pct}%" title="${escapeHtml(label)}"></div></div>`;
+    }).join('');
+    const summary = `Daily visits from ${first} to ${last}. ${signalsVisitsLabel(total)}.`;
+    return `<div class="signals-chart" role="img" aria-label="${escapeHtml(summary)}"><div class="signals-bars">${bars}</div><div class="signals-axis"><span>${escapeHtml(first)}</span><span>${escapeHtml(last)}</span></div></div>`;
+  }
+
+  function signalsTableHtml(rows, field) {
+    const list = Array.isArray(rows) ? rows : [];
+    if (!list.length) return '<p class="hint">None in this range.</p>';
+    const body = list.map((row) => {
+      const visits = Number(row.visits) || 0;
+      return `<tr><td>${escapeHtml(row[field])}</td><td class="num">${visits.toLocaleString('en-GB')}</td></tr>`;
+    }).join('');
+    return `<table><tbody>${body}</tbody></table>`;
+  }
+
   function demoPlanHtml() {
     return `<div class="demo-plan" data-demo-plan="1">
       <h2>Demo plan</h2>
@@ -1783,6 +1840,16 @@
     teamSentLabel,
     GA4_HELP,
     GA4_UNPAID_NOTE,
+    SIGNALS_HELP,
+    SIGNALS_WAITING,
+    SIGNALS_OFF,
+    SIGNALS_OFF_MEMBER,
+    SIGNALS_AGENCY_NOTE,
+    signalsSampleNote,
+    signalsDayLabel,
+    signalsVisitsLabel,
+    signalsChartHtml,
+    signalsTableHtml,
     GA4_ADMIN_HELP,
     activationHint,
     activationStartText,
