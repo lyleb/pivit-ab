@@ -1168,6 +1168,7 @@
     const listToggle = makeButton('Changes (0)', '#f0f0f7', toggleChangesList);
     listToggle.style.width = '100%';
     listToggle.style.color = COLORS.ink;
+    listToggle.style.marginTop = '6px';
     listToggle.id = 'pivit-changes-toggle';
     toolbar.appendChild(listToggle);
 
