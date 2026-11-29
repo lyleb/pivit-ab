@@ -49,6 +49,8 @@ function publicRequest(row) {
     email: row.email,
     website: row.website,
     invite_id: row.invite_id || null,
+    status: row.status || null,
+    site_invite_id: row.site_invite_id || null,
     created_at: row.created_at,
   };
 }
@@ -141,7 +143,7 @@ async function deliverAccessAlert(row) {
 
 async function listAccessRequests() {
   const { rows } = await db.query(
-    `SELECT id, name, email, website, invite_id, created_at
+    `SELECT id, name, email, website, invite_id, status, site_invite_id, created_at
      FROM access_requests
      ORDER BY created_at DESC
      LIMIT 200`

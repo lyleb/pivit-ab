@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="/assets/pivitlab-icon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<title>pivitlab — Join an agency</title>
+<title>pivitlab — Join</title>
 <link rel="stylesheet" href="/assets/pivit.css?v=5">
 </head>
 <body class="auth-page">
@@ -41,11 +41,23 @@ const btn = document.getElementById('join-btn');
 const codeWrap = document.getElementById('code-wrap');
 const codeInput = document.getElementById('code');
 let codeSent = false;
+let siteInvite = false;
+const heading = document.querySelector('h1');
 
 function roleWord(role) {
   if (role === 'owner') return 'Owner';
   if (role === 'member') return 'Member';
   return '';
+}
+
+function grantWord(role) {
+  if (role === 'editor') return 'Edit';
+  if (role === 'viewer') return 'View';
+  return '';
+}
+
+function joinLabel() {
+  return siteInvite ? 'Join' : 'Join this agency';
 }
 
 if (!token) {
@@ -60,13 +72,26 @@ if (!token) {
         errorEl.textContent = (result.data && result.data.error) || "That invite isn't valid. It may have expired, or it may already have been used.";
         return;
       }
-      const role = roleWord(result.data.role);
       const agency = result.data.agency_name || 'this agency';
       const email = result.data.email || '';
-      const article = result.data.role === 'owner' ? 'an' : 'a';
-      detailEl.textContent = role
-        ? 'You are joining ' + agency + ' as ' + article + ' ' + role + '. This invite is for ' + email + '.'
-        : 'You are joining ' + agency + '. This invite is for ' + email + '.';
+      const sites = Array.isArray(result.data.sites) ? result.data.sites : [];
+      if (sites.length) {
+        siteInvite = true;
+        heading.textContent = 'Join';
+        btn.textContent = 'Join';
+        const lines = sites.map((site) => {
+          const name = (site && site.name) || 'A site';
+          const access = grantWord(site && site.role);
+          return access ? name + ': ' + access : name;
+        });
+        detailEl.textContent = 'You are joining ' + agency + '. ' + lines.join('. ') + '. This invite is for ' + email + '.';
+      } else {
+        const role = roleWord(result.data.role);
+        const article = result.data.role === 'owner' ? 'an' : 'a';
+        detailEl.textContent = role
+          ? 'You are joining ' + agency + ' as ' + article + ' ' + role + '. This invite is for ' + email + '.'
+          : 'You are joining ' + agency + '. This invite is for ' + email + '.';
+      }
       btn.disabled = false;
     })
     .catch(() => {
@@ -93,7 +118,7 @@ document.getElementById('join-form').addEventListener('submit', async (event) =>
     if (!res.ok) {
       errorEl.textContent = data.error || "That invite isn't valid. It may have expired, or it may already have been used.";
       btn.disabled = false;
-      btn.textContent = codeSent ? 'Confirm and join' : 'Join this agency';
+      btn.textContent = codeSent ? 'Confirm and join' : joinLabel();
       return;
     }
     if (data.code_sent) {

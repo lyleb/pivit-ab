@@ -753,6 +753,12 @@ async function deleteUser({ actorUserId, actorEmail, userId, body, ip }) {
       actorLabel: actorEmail,
       ip,
     });
+    const { revokePendingSiteInvites } = require('./site-invite');
+    await revokePendingSiteInvites(client, email, {
+      userId: actorId,
+      actorLabel: actorEmail,
+      ip,
+    });
     const memberships = await client.query(
       `SELECT account_id FROM memberships WHERE user_id = $1 ORDER BY account_id`,
       [target.id]

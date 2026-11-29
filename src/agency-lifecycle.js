@@ -214,6 +214,7 @@ async function purgeAgency(client, accountId) {
   );
   await client.query(`DELETE FROM invite_codes WHERE account_id = $1`, [accountId]);
   await client.query(`DELETE FROM account_invites WHERE account_id = $1`, [accountId]);
+  await client.query(`DELETE FROM site_invites WHERE account_id = $1`, [accountId]);
   await client.query(`UPDATE accounts SET active_site_id = NULL WHERE id = $1`, [accountId]);
   await client.query(`DELETE FROM experiments WHERE account_id = $1`, [accountId]);
   await client.query(`DELETE FROM owner_notices WHERE account_id = $1`, [accountId]);
