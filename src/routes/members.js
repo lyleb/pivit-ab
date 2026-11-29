@@ -4,6 +4,7 @@ const { publicServerError } = require('../public-error');
 const { tooMany } = require('../rate-limit');
 const { setMembershipRole } = require('../membership-role');
 const { listTeam, removeMembership } = require('../team');
+const { denyCollaboratorAccount } = require('../site-access');
 const {
   createAccountInvite,
   listAccountInvites,
@@ -14,6 +15,10 @@ const {
 const router = express.Router();
 
 router.use(requireAuth(['owner']));
+router.use((req, res, next) => {
+  if (denyCollaboratorAccount(req, res)) return;
+  next();
+});
 
 function sendInviteResult(res, result) {
   if (!result || result.ok === false) {

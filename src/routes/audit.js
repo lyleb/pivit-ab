@@ -3,6 +3,7 @@ const db = require('../db');
 const { requireAuth, requireSuperadmin } = require('../middleware/auth');
 const { publicServerError } = require('../public-error');
 const { listAccountAudit } = require('../audit-log');
+const { denyCollaboratorAccount } = require('../site-access');
 
 const router = express.Router();
 
@@ -10,6 +11,7 @@ const router = express.Router();
 // A client session is not an owner, so it gets the same 401 as signed out.
 router.get('/', requireAuth(['owner']), async (req, res) => {
   try {
+    if (denyCollaboratorAccount(req, res)) return;
     const result = await listAccountAudit(req.account.id, req.query);
     if (!result.ok) return res.status(result.status).json({ error: result.error });
     res.json({

@@ -10,6 +10,7 @@ const { outcomeGate } = require('../experiment-plan');
 const { hideOutcomeRow } = require('../reading');
 const { buildVerdict } = require('../verdict');
 const { ownedExperiment } = require('../tenant');
+const { ACTIONS, denyCollaboratorExperiment } = require('../site-access');
 const { countOptions } = require('../demo-test');
 const { csvFilename, sendCsv } = require('../csv');
 const { loadRevisionSummary } = require('../content-revision');
@@ -23,6 +24,7 @@ async function assertOwned(req, res, experimentId) {
     res.status(404).json({ error: 'no experiment found with that id' });
     return null;
   }
+  if (denyCollaboratorExperiment(req, res, row, ACTIONS.results)) return null;
   return row;
 }
 

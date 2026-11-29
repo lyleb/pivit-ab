@@ -40,6 +40,14 @@ function claimsMatch(claims, accountId) {
   return !claims || !claims.accountId || claims.accountId === accountId;
 }
 
+// Tokens minted for one site do not open a variant that has moved.
+// A token from before site ids still verifies until it expires.
+function claimsMatchSite(claims, siteId) {
+  if (!claims || !claims.siteId) return true;
+  if (siteId == null || siteId === '') return false;
+  return String(claims.siteId).toLowerCase() === String(siteId).toLowerCase();
+}
+
 const VARIANT_SQL = `
   SELECT v.*, e.name AS experiment_name, e.status AS experiment_status,
          e.site_id AS experiment_site_id,
@@ -66,7 +74,7 @@ function rejectEditorRow(req, res, row, archivedMessage) {
     res.status(404).json({ error: 'no variant found with that id' });
     return true;
   }
-  if (!claimsMatch(req.editClaims, row.account_id)) {
+  if (!claimsMatch(req.editClaims, row.account_id) || !claimsMatchSite(req.editClaims, row.experiment_site_id)) {
     res.status(401).json({ error: 'invalid or expired edit link — generate a new one from the dashboard' });
     return true;
   }
@@ -153,7 +161,7 @@ router.patch('/variants/:variantId', requireValidEditToken, async (req, res) => 
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'no variant found with that id' });
     }
-    if (!claimsMatch(req.editClaims, current.account_id)) {
+    if (!claimsMatch(req.editClaims, current.account_id) || !claimsMatchSite(req.editClaims, current.experiment_site_id)) {
       await client.query('ROLLBACK');
       return res.status(401).json({ error: 'invalid or expired edit link — generate a new one from the dashboard' });
     }

@@ -3,7 +3,20 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { ACTIONS, roleFor, allows } = require('../src/site-access');
+const {
+  ACTIONS,
+  OWNER_ONLY_MESSAGE,
+  roleFor,
+  allows,
+  isCollaborator,
+  siteLimit,
+  collaboratorRole,
+  actionForStatus,
+  denyCollaboratorAccount,
+  denyCollaboratorExperiment,
+  denyCollaboratorOwnerOnly,
+} = require('../src/site-access');
+const { VIEW_ONLY_MESSAGE } = require('../src/membership-access');
 
 const root = path.join(__dirname, '..');
 const SHOP = '11111111-1111-4111-8111-111111111111';
@@ -75,21 +88,49 @@ assert.ok(!/\bTRUNCATE\b/i.test(migration));
 assert.ok(!/\bDROP\s+TABLE\b/i.test(migration));
 assert.ok(migration.includes('DROP CONSTRAINT'));
 
-const untouched = [
+// Public snippet routes stay on the site key. Signed-in routes use the helper.
+const stillQuiet = [
   'src/server.js',
   'src/tenant.js',
   'src/membership-access.js',
-  'src/middleware/auth.js',
   'src/account-invite.js',
   'src/auth-flow.js',
   'src/access-requests.js',
-].concat(filesUnder('src/routes'));
-for (const rel of untouched) {
+  'src/routes/events.js',
+  'src/routes/signals.js',
+  'src/routes/webhooks.js',
+  'src/routes/client.js',
+];
+for (const rel of stillQuiet) {
   const text = read(rel);
   assert.ok(!text.includes('site-access'), rel);
   assert.ok(!text.includes('site_grants'), rel);
   assert.ok(!text.includes('site_invites'), rel);
   assert.ok(!text.includes('collaborator'), rel);
+}
+const wired = [
+  'src/middleware/auth.js',
+  'src/routes/auth.js',
+  'src/routes/experiments.js',
+  'src/routes/conclusion.js',
+  'src/routes/results.js',
+  'src/routes/goals.js',
+  'src/routes/selector-check.js',
+  'src/routes/setup.js',
+  'src/routes/host-hits.js',
+  'src/routes/plan.js',
+  'src/routes/test-traffic.js',
+  'src/routes/members.js',
+  'src/routes/clients.js',
+  'src/routes/agencies.js',
+  'src/routes/audit.js',
+  'src/routes/review-requests.js',
+];
+for (const rel of wired) {
+  assert.ok(read(rel).includes('site-access'), rel);
+}
+for (const rel of filesUnder('src/routes')) {
+  assert.ok(!read(rel).includes('site_invites'), rel);
 }
 for (const rel of filesUnder('public').concat(filesUnder('snippet'))) {
   if (!/\.(js|html|css)$/.test(rel)) continue;
@@ -223,5 +264,53 @@ assert.strictEqual(allows(null, 'owner', 'plan'), false);
 assert.strictEqual(ACTIONS.start, 'start');
 assert.strictEqual(ACTIONS.signalsSwitch, 'signals-switch');
 assert.ok(!JSON.stringify(ACTIONS).includes('Pivitlab'));
+
+assert.strictEqual(isCollaborator(editor), true);
+assert.strictEqual(isCollaborator(viewer), true);
+assert.strictEqual(isCollaborator(owner), false);
+assert.strictEqual(isCollaborator(member), false);
+assert.strictEqual(isCollaborator(admin), false);
+assert.strictEqual(isCollaborator(support), false);
+assert.deepStrictEqual(siteLimit(editor), [SHOP]);
+assert.strictEqual(siteLimit(owner), null);
+assert.strictEqual(siteLimit(member), null);
+assert.strictEqual(collaboratorRole(editor, SHOP), 'editor');
+assert.strictEqual(collaboratorRole(editor, null), 'none');
+assert.strictEqual(collaboratorRole(owner, SHOP), null);
+assert.strictEqual(actionForStatus('running'), 'start');
+assert.strictEqual(actionForStatus('paused'), 'pause');
+assert.strictEqual(actionForStatus('archived'), 'archive');
+assert.strictEqual(actionForStatus('draft'), 'edit-test');
+
+function fakeRes() {
+  return {
+    statusCode: 0,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+}
+
+const hidden = fakeRes();
+assert.strictEqual(denyCollaboratorExperiment({ account: editor }, hidden, { site_id: BLOG }, 'edit-test'), true);
+assert.strictEqual(hidden.statusCode, 404);
+const viewWrite = fakeRes();
+assert.strictEqual(denyCollaboratorExperiment({ account: viewer }, viewWrite, { site_id: SHOP }, 'edit-test'), true);
+assert.strictEqual(viewWrite.statusCode, 403);
+assert.strictEqual(viewWrite.body.error, VIEW_ONLY_MESSAGE);
+const ownerWrite = fakeRes();
+assert.strictEqual(denyCollaboratorOwnerOnly({ account: editor }, ownerWrite, { site_id: SHOP }), true);
+assert.strictEqual(ownerWrite.statusCode, 403);
+assert.strictEqual(ownerWrite.body.error, OWNER_ONLY_MESSAGE);
+const editAllowed = fakeRes();
+assert.strictEqual(denyCollaboratorExperiment({ account: editor }, editAllowed, { site_id: SHOP }, 'edit-test'), false);
+const memberSkipped = fakeRes();
+assert.strictEqual(denyCollaboratorExperiment({ account: member }, memberSkipped, { site_id: BLOG }, 'edit-test'), false);
+assert.strictEqual(memberSkipped.statusCode, 0);
+const accountHidden = fakeRes();
+assert.strictEqual(denyCollaboratorAccount({ account: editor }, accountHidden), true);
+assert.strictEqual(accountHidden.statusCode, 404);
+const accountOpen = fakeRes();
+assert.strictEqual(denyCollaboratorAccount({ account: member }, accountOpen), false);
 
 console.log('site access tests passed');

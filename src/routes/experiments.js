@@ -28,7 +28,7 @@ const {
 } = require('../host-scope');
 const { publicScope, ownedExperiment, resolveExperimentSite } = require('../tenant');
 const { markDomainConflict } = require('../auth-flow');
-const { DOMAIN_IN_USE_WARNING, routeStatus } = require('../site-domain');
+const { DOMAIN_IN_USE_WARNING, routeStatus, isUuid } = require('../site-domain');
 const { matchPageUrl, resolvePageMatch } = require('../../public/url-match');
 const { normaliseElementSelector } = require('../element-selector');
 const { normaliseActivation, jsConditionChangeError } = require('../activation');
@@ -41,7 +41,19 @@ const { publicSignalsForScope } = require('../signals');
 const { parseCreateIntegrationFlags, parseExperimentIntegrations } = require('../experiment-integrations');
 const { recordAudit } = require('../audit');
 const { normaliseStatusChange } = require('../experiment-status');
-const { refuseViewOnly } = require('../membership-access');
+const { refuseViewOnly, VIEW_ONLY_MESSAGE } = require('../membership-access');
+const {
+  ACTIONS,
+  OWNER_ONLY_MESSAGE,
+  allows,
+  siteRole,
+  isCollaborator,
+  siteLimit,
+  collaboratorRole,
+  actionForStatus,
+  denyCollaboratorExperiment,
+  denyCollaboratorOwnerOnly,
+} = require('../site-access');
 const {
   archivedBody,
   archivedEditMessage,
@@ -384,6 +396,7 @@ router.post('/:id/reveal', async (req, res) => {
     const owned = await ownedExperiment(req.account.id, req.params.id);
     if (!owned) return res.status(404).json({ error: 'no experiment found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorOwnerOnly(req, res, owned)) return;
     const result = await recordReveal({
       experimentId: req.params.id,
       actor: 'owner',
@@ -410,9 +423,12 @@ router.post('/:id/reveal', async (req, res) => {
 router.get('/host-report', async (req, res) => {
   try {
     const report = seenReport();
+    const limited = siteLimit(req.account);
     const { rows } = await db.query(
-      `SELECT id FROM experiments WHERE account_id = $1`,
-      [req.account.id]
+      limited
+        ? `SELECT id FROM experiments WHERE account_id = $1 AND site_id = ANY($2::uuid[])`
+        : `SELECT id FROM experiments WHERE account_id = $1`,
+      limited ? [req.account.id, limited] : [req.account.id]
     );
     const allowed = new Set(rows.map((row) => row.id));
     const experiments = {};
@@ -431,15 +447,22 @@ router.get('/host-report', async (req, res) => {
 // GET /:id below, or Express will try to match "all" as an :id value.
 router.get('/all', async (req, res) => {
   try {
+    const limited = siteLimit(req.account);
+    const listParams = [req.account.id];
+    let siteSql = '';
+    if (limited) {
+      listParams.push(limited);
+      siteSql = ` AND e.site_id = ANY($${listParams.length}::uuid[])`;
+    }
     const { rows } = await db.query(
       `SELECT e.*, COUNT(v.id)::int AS variant_count, c.name AS client_name
        FROM experiments e
        LEFT JOIN variants v ON v.experiment_id = e.id
        LEFT JOIN clients c ON c.id = e.client_id AND c.account_id = e.account_id
-       WHERE e.account_id = $1
+       WHERE e.account_id = $1${siteSql}
        GROUP BY e.id, c.name
        ORDER BY e.created_at DESC`,
-      [req.account.id]
+      listParams
     );
     const byExperiment = await listVariantCounts(rows.map((row) => row.id));
     const experiments = rows.map((row) => {
@@ -490,6 +513,7 @@ router.get('/:id/snapshot-note', async (req, res) => {
   try {
     const owned = await ownedExperiment(req.account.id, req.params.id);
     if (!owned) return res.status(404).json({ error: 'no experiment found with that id' });
+    if (denyCollaboratorExperiment(req, res, owned, ACTIONS.results)) return;
     const { rows } = await db.query(
       `SELECT headline_code, futility_band, detail
        FROM status_snapshots
@@ -519,6 +543,7 @@ router.get('/:id', async (req, res) => {
     const { id } = req.params;
     const experiment = await ownedExperiment(req.account.id, id);
     if (!experiment) return res.status(404).json({ error: 'no experiment found with that id' });
+    if (denyCollaboratorExperiment(req, res, experiment, ACTIONS.results)) return;
     const expRows = [experiment];
 
     const { rows: variants } = await db.query(
@@ -542,6 +567,7 @@ router.get('/:id/health', async (req, res) => {
     const { id } = req.params;
     const owned = await ownedExperiment(req.account.id, id);
     if (!owned) return res.status(404).json({ error: 'no experiment found with that id' });
+    if (denyCollaboratorExperiment(req, res, owned, ACTIONS.results)) return;
     const expRows = [owned];
     const exp = expRows[0];
     const options = countOptions(exp, flagIsOn(req.query.include_test));
@@ -654,6 +680,21 @@ router.post('/', async (req, res) => {
     );
     if (ownedClient.rows.length === 0) return res.status(404).json({ error: 'no viewer found with that id' });
   }
+  if (isCollaborator(req.account)) {
+    const requestedSiteId = req.body && req.body.site_id ? String(req.body.site_id) : '';
+    if (!isUuid(requestedSiteId)) return res.status(404).json({ error: 'no site found with that id' });
+    const granted = await siteRole(req.account, { siteId: requestedSiteId });
+    if (granted === 'none') return res.status(404).json({ error: 'no site found with that id' });
+    if (!allows(req.account, granted, ACTIONS.createTest)) {
+      return res.status(403).json({ error: VIEW_ONLY_MESSAGE });
+    }
+    const creating = req.body || {};
+    const setsIntegrations = Object.prototype.hasOwnProperty.call(creating, 'ga4_enabled')
+      || Object.prototype.hasOwnProperty.call(creating, 'datalayer_events');
+    if (setsIntegrations && !allows(req.account, granted, ACTIONS.integrations)) {
+      return res.status(403).json({ error: OWNER_ONLY_MESSAGE });
+    }
+  }
   if (refuseViewOnly(req, res)) return;
   const createdFlags = parseCreateIntegrationFlags(req.body);
   if (!createdFlags.ok) return res.status(createdFlags.status).json({ error: createdFlags.error });
@@ -721,6 +762,7 @@ router.patch('/:id/client', async (req, res) => {
     const existing = await ownedExperiment(req.account.id, id);
     if (!existing) return res.status(404).json({ error: 'no experiment found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorOwnerOnly(req, res, existing)) return;
     const { rows } = await db.query(
       `UPDATE experiments SET client_id = $1 WHERE id = $2 AND account_id = $3 RETURNING *`,
       [client_id || null, id, req.account.id]
@@ -748,6 +790,7 @@ router.post('/:id/variants', async (req, res) => {
     const existing = await ownedExperiment(req.account.id, id);
     if (!existing) return res.status(404).json({ error: 'no experiment found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorExperiment(req, res, existing, ACTIONS.editTest)) return;
 
     await client.query('BEGIN');
     const locked = await client.query(
@@ -815,6 +858,7 @@ router.patch('/:id/variants/:variantId', async (req, res) => {
     const existingVariant = await ownedExperiment(req.account.id, id);
     if (!existingVariant) return res.status(404).json({ error: 'no experiment found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorExperiment(req, res, existingVariant, ACTIONS.editTest)) return;
 
     // `changes` is only written when the request actually includes it. The
     // dashboard form edits name/split — what a variant *does* is authored in
@@ -908,6 +952,7 @@ router.put('/:id/goals', async (req, res) => {
     const existingGoals = await ownedExperiment(req.account.id, req.params.id);
     if (!existingGoals) return res.status(404).json({ error: 'no experiment found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorExperiment(req, res, existingGoals, ACTIONS.goals)) return;
 
     await client.query('BEGIN');
     const saved = await persistGoals(client.query.bind(client), {
@@ -946,6 +991,7 @@ router.post('/:id/variants/:variantId/preview-link', async (req, res) => {
       [req.params.variantId, req.params.id, req.account.id]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'no variant found with that id on that experiment' });
+    if (denyCollaboratorExperiment(req, res, { site_id: rows[0].site_id }, ACTIONS.preview)) return;
     if (rows[0].status === 'archived') {
       return res.status(409).json(archivedBody(req, {
         id: rows[0].experiment_id,
@@ -988,6 +1034,7 @@ router.post('/:id/variants/:variantId/edit-link', async (req, res) => {
     );
     if (rows.length === 0) return res.status(404).json({ error: 'no variant found with that id on that experiment' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorExperiment(req, res, { site_id: rows[0].site_id }, ACTIONS.editor)) return;
     if (rows[0].status === 'archived') {
       return res.status(409).json(archivedBody(req, {
         id: rows[0].experiment_id,
@@ -1019,6 +1066,7 @@ router.patch('/:id/variants/:variantId/enabled', async (req, res) => {
     const owned = await ownedExperiment(req.account.id, id);
     if (!owned) return res.status(404).json({ error: 'no experiment found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorExperiment(req, res, owned, ACTIONS.editTest)) return;
     const { rows } = await db.query(
       `UPDATE variants SET enabled = $1 WHERE id = $2 AND experiment_id = $3 RETURNING *`,
       [enabled, variantId, id]
@@ -1042,6 +1090,7 @@ router.delete('/:id/variants/:variantId', async (req, res) => {
     const owned = await ownedExperiment(req.account.id, id);
     if (!owned) return res.status(404).json({ error: 'no experiment found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorExperiment(req, res, owned, ACTIONS.editTest)) return;
     const { rows } = await db.query(
       `DELETE FROM variants WHERE id = $1 AND experiment_id = $2 RETURNING id`,
       [variantId, id]
@@ -1065,6 +1114,7 @@ router.delete('/:id', async (req, res) => {
     const expRows = [await ownedExperiment(req.account.id, id)].filter(Boolean);
     if (expRows.length === 0) return res.status(404).json({ error: 'no experiment found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorOwnerOnly(req, res, expRows[0])) return;
     if (expRows[0].status !== 'archived') {
       return res.status(400).json({ error: 'only archived experiments can be deleted — archive it first, and export the CSV if you want to keep the data' });
     }
@@ -1088,6 +1138,7 @@ router.patch('/:id/activation', async (req, res) => {
     const experiment = await ownedExperiment(req.account.id, req.params.id);
     if (!experiment) return res.status(404).json({ error: 'no experiment found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorExperiment(req, res, experiment, ACTIONS.editTest)) return;
     if (!req.body || !Object.prototype.hasOwnProperty.call(req.body, 'activation_type')) {
       return res.status(400).json({ error: 'activation_type is required' });
     }
@@ -1125,6 +1176,7 @@ router.patch('/:id/element-selector', async (req, res) => {
     const experiment = await ownedExperiment(req.account.id, req.params.id);
     if (!experiment) return res.status(404).json({ error: 'no experiment found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorExperiment(req, res, experiment, ACTIONS.editTest)) return;
     if (!req.body || !Object.prototype.hasOwnProperty.call(req.body, 'element_selector')) {
       return res.status(400).json({ error: 'element_selector is required' });
     }
@@ -1169,6 +1221,7 @@ router.patch('/:id/details', async (req, res) => {
     const experiment = await ownedExperiment(req.account.id, req.params.id);
     if (!experiment) return res.status(404).json({ error: 'no experiment found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorExperiment(req, res, experiment, ACTIONS.editTest)) return;
     const name = normaliseExperimentName(req.body && req.body.name);
     if (!name.ok) return res.status(400).json({ error: name.error });
     const url = normaliseExperimentUrl(req.body && req.body.url_match);
@@ -1199,6 +1252,7 @@ router.patch('/:id/url-match', async (req, res) => {
     const experiment = await ownedExperiment(req.account.id, req.params.id);
     if (!experiment) return res.status(404).json({ error: 'no experiment found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorExperiment(req, res, experiment, ACTIONS.editTest)) return;
     if (!req.body || req.body.url_match_type == null || req.body.url_match_type === '') {
       return res.status(400).json({ error: 'url_match_type is required' });
     }
@@ -1231,6 +1285,7 @@ router.patch('/:id/hosts', async (req, res) => {
     const existingHosts = await ownedExperiment(req.account.id, id);
     if (!existingHosts) return res.status(404).json({ error: 'no experiment found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorExperiment(req, res, existingHosts, ACTIONS.domains)) return;
 
     const client = await db.pool.connect();
     try {
@@ -1281,6 +1336,7 @@ router.patch('/:id/integrations', async (req, res) => {
     const experiment = await ownedExperiment(req.account.id, req.params.id);
     if (!experiment) return res.status(404).json({ error: 'no experiment found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorExperiment(req, res, experiment, ACTIONS.integrations)) return;
     const parsed = parseExperimentIntegrations(req.body);
     if (!parsed.ok) return res.status(parsed.status).json({ error: parsed.error });
     const ga4Enabled = Object.prototype.hasOwnProperty.call(parsed, 'ga4_enabled')
@@ -1335,10 +1391,20 @@ router.patch('/:id/status', async (req, res) => {
     const existing = await ownedExperiment(req.account.id, id);
     if (!existing) return res.status(404).json({ error: 'no experiment found with that id' });
     if (refuseViewOnly(req, res)) return;
+    const grantedRole = collaboratorRole(req.account, existing.site_id);
+    if (grantedRole === 'none') return res.status(404).json({ error: 'no experiment found with that id' });
+    if (grantedRole === 'viewer') return res.status(403).json({ error: VIEW_ONLY_MESSAGE });
     const typeError = typeChangeError(existing, req.body);
     if (typeError) return res.status(400).json({ error: typeError });
     const change = normaliseStatusChange(existing.status, req.body);
     if (!change.ok) return res.status(change.statusCode || 400).json({ error: change.error });
+    if (
+      grantedRole === 'editor'
+      && !change.unchanged
+      && !allows(req.account, grantedRole, actionForStatus(change.status))
+    ) {
+      return res.status(403).json({ error: OWNER_ONLY_MESSAGE });
+    }
     if (change.unchanged) {
       res.set('Cache-Control', 'no-store');
       return res.json(existing);

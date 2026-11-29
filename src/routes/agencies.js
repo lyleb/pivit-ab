@@ -8,6 +8,7 @@ const {
   restoreAgency,
   deleteAgency,
 } = require('../agency-lifecycle');
+const { denyCollaboratorAccount } = require('../site-access');
 
 const router = express.Router();
 
@@ -15,6 +16,10 @@ const router = express.Router();
 // read-only, so it is refused too. Another agency's id is 404.
 
 router.use(requireAuth(['owner']));
+router.use((req, res, next) => {
+  if (denyCollaboratorAccount(req, res)) return;
+  next();
+});
 
 function sendResult(res, result) {
   if (!result.ok) return res.status(result.status).json({ error: result.error });
