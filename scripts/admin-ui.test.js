@@ -515,6 +515,41 @@ assert.ok(table.includes('&lt;script&gt;'));
 assert.ok(!table.includes('<script>'));
 assert.ok(dashboard.includes('id="page-signals"'));
 assert.ok(dashboard.includes('id="nav-page-signals"'));
+const sidebarNav = dashboard.slice(dashboard.indexOf('class="sidebar-nav"'), dashboard.indexOf('class="sidebar-foot"'));
+const navOrder = [
+  '>Home</button>',
+  '>Experiments</h2>',
+  '>Integrations</button>',
+  '>Create experiment</button>',
+  '>Preview &amp; manage</button>',
+  '>Start &amp; pause</button>',
+  '>Insights</h2>',
+  '>Signals</button>',
+  '>Profile</h2>',
+  '>Audit log</button>',
+  'id="nav-page-team" data-go="#team" hidden',
+  'id="nav-page-users" data-go="#users" hidden',
+];
+let navAt = -1;
+navOrder.forEach((label) => {
+  const next = sidebarNav.indexOf(label);
+  assert.ok(next > navAt, label);
+  navAt = next;
+});
+assert.ok(!sidebarNav.includes('href="/help.html"'));
+assert.ok(dashboard.includes('function placeSidebarFoot()'));
+assert.ok(dashboard.includes('.app-shell > .sidebar-foot'));
+assert.ok(dashboard.includes('.sidebar > .sidebar-foot { display: none; }'));
+const sidebarFoot = dashboard.slice(dashboard.indexOf('class="sidebar-foot"'), dashboard.indexOf('class="main-area"'));
+const footOrder = ['>Help</a>', '>Privacy</a>', '>Terms</a>', '>Sign out everywhere</button>', '>Log out</button>'];
+let footAt = -1;
+footOrder.forEach((label) => {
+  const next = sidebarFoot.indexOf(label);
+  assert.ok(next > footAt, label);
+  footAt = next;
+});
+assert.ok(dashboard.includes('aria-current'));
+assert.ok(dashboard.includes('group.hidden'));
 assert.ok(dashboard.includes('id="sites-signals-help"'));
 assert.ok(dashboard.includes('UI.SIGNALS_HELP'));
 assert.ok(!dashboard.includes('Pivitlab'));

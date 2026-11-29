@@ -22,7 +22,16 @@
     border-right: 1px solid var(--border); padding: 18px 12px 16px;
     display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh;
   }
-  .sidebar-nav { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+  .sidebar-nav {
+    display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; min-height: 0;
+    overflow-y: auto; scrollbar-width: thin;
+  }
+  .nav-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .nav-heading {
+    margin: 14px 8px 0; padding: 0; text-align: center;
+    font-size: 0.72em; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--text-muted); line-height: 1.2;
+  }
   .brand { padding: 2px 8px 14px; margin: 0 4px 8px; }
   a.brand-home {
     display: inline-block; color: inherit; text-decoration: none; line-height: 0; border-radius: 6px;
@@ -33,14 +42,16 @@
     background: rgba(86,53,251,0.16); color: #c4b6ff; font-size: 0.72em; font-weight: 700;
     letter-spacing: 0.02em;
   }
-  /* Help is an anchor, so it does not get button's centred flex alignment.
-     The mobile nav sets width:auto, which keeps that menu where it was. */
+  /* Help, Privacy and Terms are anchors, so they do not get button's centred
+     flex alignment. .nav-item centres them. The mobile nav sets width:auto
+     and does not reset that alignment. */
   .nav-item {
     display: flex; align-items: center; justify-content: center; width: 100%; text-align: left; gap: 10px;
     padding: 10px 12px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.9em;
     color: var(--text-muted); background: transparent; border: none; margin: 0; text-decoration: none;
   }
   .nav-item:hover { background: #1a1e28; color: var(--ink); }
+  .nav-item:focus-visible { outline: 2px solid var(--indigo); outline-offset: -2px; }
   .nav-item.active { background: rgba(86,53,251,0.16); color: #c4b6ff; }
   .sidebar-foot { margin-top: auto; padding-top: 12px; }
   .main-area { flex: 1; min-width: 0; padding: 28px 36px 80px; }
@@ -443,26 +454,37 @@
     .app-shell { flex-direction: column; }
     .sidebar {
       width: 100%; max-width: 100%; min-width: 0; height: auto; position: sticky; top: 0; z-index: 40;
-      display: grid; grid-template-columns: 1fr auto; grid-template-areas: "brand logout" "nav nav";
-      gap: 4px 8px; padding: calc(8px + env(safe-area-inset-top)) 12px 10px;
+      display: flex; flex-direction: column;
+      gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 12px 10px;
       border-right: none; border-bottom: 1px solid var(--border);
     }
-    .brand { grid-area: brand; margin: 0; padding: 0; align-self: center; }
+    .brand { margin: 0; padding: 0; }
     .sidebar .brand-logo { height: 28px; }
-    .sidebar-foot { grid-area: logout; margin: 0; padding: 0; align-self: center; }
-    .sidebar-foot .nav-item {
-      width: auto; border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; min-height: 40px; color: var(--ink);
+    /* Until the script moves them, keep the utility links out of the top bar. */
+    .sidebar > .sidebar-foot { display: none; }
+    .app-shell > .sidebar-foot {
+      order: 2;
+      display: flex; flex-direction: column; align-items: stretch; gap: 0;
+      margin: 0; padding: 8px 8px calc(16px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--border); background: var(--sidebar);
+    }
+    .app-shell > .sidebar-foot .nav-item {
+      width: 100%; border: none; border-radius: 8px; min-height: 44px; padding: 10px 12px;
+      justify-content: flex-start; text-align: left; white-space: normal; color: var(--text-muted);
     }
     .sidebar-nav {
-      grid-area: nav; flex-direction: row; gap: 4px; overflow-x: auto; scrollbar-width: none;
+      flex: none; flex-direction: row; align-items: center; gap: 4px;
+      overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
       -webkit-overflow-scrolling: touch;
     }
     .sidebar-nav::-webkit-scrollbar { display: none; }
+    .sidebar-nav .nav-group { flex-direction: row; align-items: center; flex: 0 0 auto; }
+    .sidebar-nav .nav-heading { margin: 0 2px 0 12px; align-self: center; white-space: nowrap; }
     .sidebar-nav .nav-item { width: auto; flex: 0 0 auto; min-height: 40px; white-space: nowrap; }
     .audit-filters, .users-filters { grid-template-columns: 1fr; }
     .users-actions { width: 100%; }
     .users-actions button { min-height: 44px; flex: 1 1 calc(50% - 6px); }
-    .main-area { padding: 20px 16px 64px; }
+    .main-area { order: 1; padding: 20px 16px 28px; }
     .grid-2, .detail-top, .page-head { grid-template-columns: 1fr; display: flex; flex-direction: column; }
     .goal-row { grid-template-columns: 1fr; }
     .activity-row { flex-wrap: wrap; }
@@ -489,25 +511,7 @@
      keeps a sticky narrow first column and a vertical rule, which crushes
      names. Emails may break anywhere; names and usernames stay whole words. */
   @media (max-width: 640px) {
-    .sidebar {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas: "brand" "logout" "nav";
-      row-gap: 8px;
-    }
     .brand { min-width: 0; }
-    .sidebar-foot {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-self: stretch;
-      min-width: 0;
-    }
-    .sidebar-foot .nav-item {
-      flex: 1 1 100%;
-      justify-content: center;
-      text-align: center;
-      white-space: normal;
-    }
     #page-team .team-people-scroll { overflow: visible; }
     #team-people-table { min-width: 0; width: 100%; }
     .table-scroll #team-people-table th:first-child,
@@ -647,19 +651,28 @@
       </a>
       <span id="role-badge" class="role-badge" hidden></span>
     </div>
-    <nav class="sidebar-nav">
-      <button type="button" class="nav-item active" id="nav-page-home" data-go="#home">Home</button>
-      <button type="button" class="nav-item" id="nav-page-signals" data-go="#signals">Signals</button>
-      <button type="button" class="nav-item" id="nav-page-integrations" data-go="#integrations">Integrations</button>
-      <button type="button" class="nav-item" id="nav-page-create" data-go="#create">Create experiment</button>
-      <button type="button" class="nav-item" id="nav-page-preview" data-go="#preview">Preview &amp; manage</button>
-      <button type="button" class="nav-item" id="nav-page-status" data-go="#status">Start &amp; pause</button>
-      <button type="button" class="nav-item" id="nav-page-audit" data-go="#audit">Audit log</button>
-      <button type="button" class="nav-item" id="nav-page-team" data-go="#team" hidden>Team</button>
-      <button type="button" class="nav-item" id="nav-page-users" data-go="#users" hidden>Users</button>
-      <a class="nav-item" href="/help.html">Help</a>
+    <nav class="sidebar-nav" aria-label="Dashboard">
+      <button type="button" class="nav-item active" id="nav-page-home" data-go="#home" aria-current="page">Home</button>
+      <div class="nav-group">
+        <h2 class="nav-heading">Experiments</h2>
+        <button type="button" class="nav-item" id="nav-page-integrations" data-go="#integrations">Integrations</button>
+        <button type="button" class="nav-item" id="nav-page-create" data-go="#create">Create experiment</button>
+        <button type="button" class="nav-item" id="nav-page-preview" data-go="#preview">Preview &amp; manage</button>
+        <button type="button" class="nav-item" id="nav-page-status" data-go="#status">Start &amp; pause</button>
+      </div>
+      <div class="nav-group">
+        <h2 class="nav-heading">Insights</h2>
+        <button type="button" class="nav-item" id="nav-page-signals" data-go="#signals">Signals</button>
+      </div>
+      <div class="nav-group" id="nav-group-profile">
+        <h2 class="nav-heading">Profile</h2>
+        <button type="button" class="nav-item" id="nav-page-audit" data-go="#audit">Audit log</button>
+        <button type="button" class="nav-item" id="nav-page-team" data-go="#team" hidden>Team</button>
+        <button type="button" class="nav-item" id="nav-page-users" data-go="#users" hidden>Users</button>
+      </div>
     </nav>
     <div class="sidebar-foot">
+      <a class="nav-item" href="/help.html">Help</a>
       <a class="nav-item" href="/privacy">Privacy</a>
       <a class="nav-item" href="/terms">Terms</a>
       <button type="button" class="nav-item" id="logout-all">Sign out everywhere</button>
@@ -1371,6 +1384,21 @@
     </div>
   </div>
 </div>
+<script>
+(function () {
+  var narrow = window.matchMedia('(max-width: 860px)');
+  var foot = document.querySelector('.sidebar-foot');
+  var shell = document.querySelector('.app-shell');
+  var sidebar = document.querySelector('.sidebar');
+  function placeSidebarFoot() {
+    if (!foot || !shell || !sidebar) return;
+    if (narrow.matches) shell.appendChild(foot);
+    else sidebar.appendChild(foot);
+  }
+  placeSidebarFoot();
+  if (narrow.addEventListener) narrow.addEventListener('change', placeSidebarFoot);
+})();
+</script>
 
 <div id="team-confirm" class="modal-backdrop">
   <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="team-confirm-title">
@@ -1657,6 +1685,10 @@ function applySessionChrome() {
   const canChange = UI.canChangeAgency(me);
   const createNav = document.getElementById('nav-page-create');
   if (createNav) createNav.hidden = !canChange;
+  document.querySelectorAll('.sidebar-nav .nav-group').forEach((group) => {
+    const items = group.querySelectorAll('.nav-item');
+    group.hidden = items.length > 0 && Array.from(items).every((item) => item.hidden);
+  });
   const newExperiment = document.getElementById('new-experiment-btn');
   if (newExperiment) newExperiment.hidden = !canChange;
   const viewersBtn = document.getElementById('viewers-btn');
@@ -2724,7 +2756,11 @@ function showPage(id) {
 function setNav(activeId) {
   ['page-home', 'page-signals', 'page-integrations', 'page-create', 'page-preview', 'page-status', 'page-audit', 'page-team', 'page-users'].forEach((id) => {
     const el = document.getElementById('nav-' + id);
-    if (el) el.classList.toggle('active', id === activeId);
+    if (!el) return;
+    const on = id === activeId;
+    el.classList.toggle('active', on);
+    if (on) el.setAttribute('aria-current', 'page');
+    else el.removeAttribute('aria-current');
   });
 }
 

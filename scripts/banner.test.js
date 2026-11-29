@@ -196,6 +196,11 @@ async function flush() {
   const insert = fresh.document.getElementById('pivit-insert-banner');
   assert.ok(insert);
   assert.strictEqual(insert.textContent, 'Insert banner');
+  const changesToggle = fresh.document.getElementById('pivit-changes-toggle');
+  const customCss = fresh.document.getElementById('pivit-custom-css');
+  assert.ok(changesToggle);
+  assert.strictEqual(changesToggle.style.marginTop, '6px');
+  assert.strictEqual(changesToggle.style.marginTop, customCss.style.marginTop);
   insert.click();
   await flush();
 

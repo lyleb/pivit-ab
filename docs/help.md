@@ -6,7 +6,7 @@ Three kinds of people use pivitlab. The badge next to the logo tells you which o
 
 1. Look at the badge next to the pivitlab logo.
 2. **Platform admin** can see every agency. The badge says Platform admin. This person has the Users screen, can make an invite code for a new agency, and can open a read-only support view of another agency.
-3. An **agency** is one company on pivitlab. People in it are an **Owner** or a **Member**. The badge says Owner or Member. An Owner can create, edit, delete, start, pause, conclude and archive tests, variants and goals, use the editor, change sites, switch Signals on or off, change Integrations for GA4 and dataLayer, clear or restore test traffic, and invite or change the team. A Member can read Home, Signals, Integrations, experiments, results including the funnel, the audit log and Help, and can preview variants. A Member cannot make those changes. The page says: You have view-only access. Ask an Owner to make changes.
+3. An **agency** is one company on pivitlab. People in it are an **Owner** or a **Member**. The badge says Owner or Member. An Owner can create, edit, delete, start, pause, conclude and archive tests, variants and goals, use the editor, change sites, switch Signals on or off, change Integrations for GA4 and dataLayer, clear or restore test traffic, and invite or change the team. A Member can read Home, Integrations, experiments, results including the funnel, Signals, the audit log and Help, and can preview variants. A Member cannot make those changes. The page says: You have view-only access. Ask an Owner to make changes.
 4. A **Viewer** is a read-only login for results. The badge says Viewer. A Viewer sees only the tests an Owner has assigned to them. They sign in with a username and password, not an email.
 
 The names stored in the database stay as they are (`accounts`, `clients`, session role `client`). On screen the names are Platform admin, Agency, Owner, Member and Viewer.
@@ -37,7 +37,7 @@ The Fernhill single-page shop at `https://site2-spa.netlify.app/` draws its head
 
 This screen is for a Platform admin. Stop a support view first. Users is hidden while you are viewing another agency.
 
-1. Open **Users** in the sidebar.
+1. Open **Users** under Profile in the sidebar.
 2. Search by name, email or username. Use Type, Status and Agency to narrow the list. Archived people stay hidden until you tick **Show archived**.
 3. To stop someone signing in, choose **Suspend** and confirm. They are signed out of every agency straight away. They cannot sign in until you choose **Unsuspend**.
 4. To hide someone from lists, choose **Archive** and confirm. They disappear from lists and dropdowns in every agency, including the user filter on the audit log. They can still sign in until you also suspend them. **Restore** puts them back on the lists.
@@ -71,7 +71,7 @@ A **new agency** starts from a code made by a Platform admin:
 
 A **colleague** joins an agency that already exists. An Owner does this from Team:
 
-1. Open **Team**.
+1. Open **Team** under Profile.
 2. Under **Invite someone**, enter their work email and choose Member or Owner.
 3. Choose **Email the invite**, or **Create a link** if you would rather copy it. The link is shown once.
 4. They open the link and press **Join this agency**. You can open this link as often as you like. It’s used up once you join. The link lasts 7 days. pivitlab emails a 6-digit code to the invited address. The code lasts 15 minutes. The join finishes when they enter that code, including when they already use pivitlab.
@@ -82,7 +82,7 @@ You cannot invite an address that is suspended or deleted. If they are already i
 
 ## The Team page and Viewers
 
-1. Open **Team**. An Owner and a Member can open it. Stop a support view first.
+1. Open **Team** under Profile. An Owner and a Member can open it. Stop a support view first.
 2. The list is everyone in this agency: Owners, Members and Viewers. Archived people stay hidden until you tick **Show archived**.
 3. A Member can read the list. Only an Owner can change it. The page says so.
 4. To change an Owner or a Member, choose Owner or Member in the Role menu. It saves when you change it. The agency must keep at least one Owner, so the last Owner's role cannot be changed.
@@ -125,14 +125,14 @@ The password page at the unlisted address is only a fallback for the platform ad
 
 ## The audit log
 
-1. Open **Audit log** in the sidebar.
+1. Open **Audit log** under Profile in the sidebar.
 2. You see what happened in this agency, newest first. That includes sign-in, invites, sites, tests, and changes to people.
 3. Choose a test, a user or an action, then **Apply filters**. **Clear** removes them. **Previous** and **Next** move through the list.
 4. An Owner and a Member can open it. A Viewer cannot. A Platform admin sees their own agency, or the agency they are viewing. A support view is read-only, and starting or stopping it is written here.
 5. Archived and deleted people drop out of the user filter, so old names do not pile up. The rows stay in the log.
 6. After a delete, those rows name them as "Deleted user" and a short code, not their email or username.
 
-**Sign out everywhere**, at the bottom of the sidebar, ends your other sessions.
+**Sign out everywhere** ends your other sessions. On a wide screen it is at the bottom of the sidebar. On a narrow screen it is at the bottom of the page, with Help, Privacy, Terms and Log out.
 
 ## Single-page apps
 

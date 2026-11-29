@@ -52,7 +52,7 @@
   <ol>
     <li>Look at the badge next to the pivitlab logo.</li>
     <li><strong>Platform admin</strong> can see every agency. The badge says Platform admin. This person has the Users screen, can make an invite code for a new agency, and can open a read-only support view of another agency.</li>
-    <li>An <strong>agency</strong> is one company on pivitlab. People in it are an <strong>Owner</strong> or a <strong>Member</strong>. The badge says Owner or Member. An Owner can create, edit, delete, start, pause, conclude and archive tests, variants and goals, use the editor, change sites, switch Signals on or off, change Integrations for GA4 and dataLayer, clear or restore test traffic, and invite or change the team. A Member can read Home, Signals, Integrations, experiments, results including the funnel, the audit log and Help, and can preview variants. A Member cannot make those changes. The page says: You have view-only access. Ask an Owner to make changes.</li>
+    <li>An <strong>agency</strong> is one company on pivitlab. People in it are an <strong>Owner</strong> or a <strong>Member</strong>. The badge says Owner or Member. An Owner can create, edit, delete, start, pause, conclude and archive tests, variants and goals, use the editor, change sites, switch Signals on or off, change Integrations for GA4 and dataLayer, clear or restore test traffic, and invite or change the team. A Member can read Home, Integrations, experiments, results including the funnel, Signals, the audit log and Help, and can preview variants. A Member cannot make those changes. The page says: You have view-only access. Ask an Owner to make changes.</li>
     <li>A <strong>Viewer</strong> is a read-only login for results. The badge says Viewer. A Viewer sees only the tests an Owner has assigned to them. They sign in with a username and password, not an email.</li>
   </ol>
   <p class="hint">The names stored in the database stay as they are (accounts, clients, session role client). On screen the names are Platform admin, Agency, Owner, Member and Viewer.</p>
@@ -80,7 +80,7 @@
   <h2 id="users">The Users screen</h2>
   <p>This screen is for a Platform admin. Stop a support view first. Users is hidden while you are viewing another agency.</p>
   <ol>
-    <li>Open <strong>Users</strong> in the sidebar.</li>
+    <li>Open <strong>Users</strong> under Profile in the sidebar.</li>
     <li>Search by name, email or username. Use Type, Status and Agency to narrow the list. Archived people stay hidden until you tick <strong>Show archived</strong>.</li>
     <li>To stop someone signing in, choose <strong>Suspend</strong> and confirm. They are signed out of every agency straight away. They cannot sign in until you choose <strong>Unsuspend</strong>.</li>
     <li>To hide someone from lists, choose <strong>Archive</strong> and confirm. They disappear from lists and dropdowns in every agency, including the user filter on the audit log. They can still sign in until you also suspend them. <strong>Restore</strong> puts them back on the lists.</li>
@@ -112,7 +112,7 @@
   </ol>
   <p>A <strong>colleague</strong> joins an agency that already exists. An Owner does this from Team:</p>
   <ol>
-    <li>Open <strong>Team</strong>.</li>
+    <li>Open <strong>Team</strong> under Profile.</li>
     <li>Under <strong>Invite someone</strong>, enter their work email and choose Member or Owner.</li>
     <li>Choose <strong>Email the invite</strong>, or <strong>Create a link</strong> if you would rather copy it. The link is shown once.</li>
     <li>They open the link and press <strong>Join this agency</strong>. You can open this link as often as you like. It’s used up once you join. The link lasts 7 days. pivitlab emails a 6-digit code to the invited address. The code lasts 15 minutes. The join finishes when they enter that code, including when they already use pivitlab.</li>
@@ -123,7 +123,7 @@
 
   <h2 id="team">The Team page and Viewers</h2>
   <ol>
-    <li>Open <strong>Team</strong>. An Owner and a Member can open it. Stop a support view first.</li>
+    <li>Open <strong>Team</strong> under Profile. An Owner and a Member can open it. Stop a support view first.</li>
     <li>The list is everyone in this agency: Owners, Members and Viewers. Archived people stay hidden until you tick <strong>Show archived</strong>.</li>
     <li>A Member can read the list. Only an Owner can change it. The page says so.</li>
     <li>To change an Owner or a Member, choose Owner or Member in the Role menu. It saves when you change it. The agency must keep at least one Owner, so the last Owner's role cannot be changed.</li>
@@ -164,14 +164,14 @@
 
   <h2 id="audit">The audit log</h2>
   <ol>
-    <li>Open <strong>Audit log</strong> in the sidebar.</li>
+    <li>Open <strong>Audit log</strong> under Profile in the sidebar.</li>
     <li>You see what happened in this agency, newest first. That includes sign-in, invites, sites, tests, and changes to people.</li>
     <li>Choose a test, a user or an action, then <strong>Apply filters</strong>. <strong>Clear</strong> removes them. <strong>Previous</strong> and <strong>Next</strong> move through the list.</li>
     <li>An Owner and a Member can open it. A Viewer cannot. A Platform admin sees their own agency, or the agency they are viewing. A support view is read-only, and starting or stopping it is written here.</li>
     <li>Archived and deleted people drop out of the user filter, so old names do not pile up. The rows stay in the log.</li>
     <li>After a delete, those rows name them as "Deleted user" and a short code, not their email or username.</li>
   </ol>
-  <p><strong>Sign out everywhere</strong>, at the bottom of the sidebar, ends your other sessions.</p>
+  <p><strong>Sign out everywhere</strong> ends your other sessions. On a wide screen it is at the bottom of the sidebar. On a narrow screen it is at the bottom of the page, with Help, Privacy, Terms and Log out.</p>
 
   <h2 id="spa">Single-page apps</h2>
   <p>A single-page app changes the address without loading the page again. The snippet notices history.pushState, history.replaceState, the back and forward buttons, and a hash change. An address that has not actually changed is ignored. Several changes within about a tenth of a second count as one, so pivitlab asks once for the address the visitor landed on.</p>
