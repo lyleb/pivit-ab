@@ -443,6 +443,26 @@
   #team-people-table.team-readonly td.card-action { display: none; }
   .team-edit-panel { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
   .team-edit-panel input { margin-bottom: 8px; }
+  .site-grants { display: flex; flex-direction: column; gap: 8px; }
+  .site-grant { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .site-grant select { width: auto; margin: 0; }
+  .grant-chip {
+    display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px;
+    border: 1px solid var(--border); border-radius: 999px; font-size: 0.85rem;
+  }
+  .team-sites { border: 0; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .team-sites legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+  .team-sites .check { margin: 0; font-weight: 500; min-height: 44px; align-items: center; }
+  .team-sites .check input { flex: 0 0 auto; width: auto; }
+  .team-request {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center; gap: 8px 12px;
+    padding: 10px 0; border-top: 1px solid var(--border);
+  }
+  .team-request:first-child { border-top: 0; padding-top: 0; }
+  .team-request p { margin: 0; }
+  .team-approve { grid-column: 1 / -1; display: grid; gap: 8px; max-width: 28rem; justify-items: start; }
+  #no-site-access { font-size: 1.05rem; line-height: 1.45; margin: 8px 0 0; }
   .users-guard { margin: 6px 0 0; max-width: 32em; }
   #users-confirm-match-wrap { margin-top: 12px; }
   #users-confirm-match-wrap[hidden] { display: none; }
@@ -575,6 +595,9 @@
       gap: 8px;
       width: 100%;
     }
+    .site-grant button, .team-request button { min-height: 44px; }
+    .team-request { grid-template-columns: 1fr; }
+    .team-request button { width: 100%; }
     #team-people-table.is-visible td.card-action .users-actions button {
       width: 100%;
       min-width: 0;
@@ -700,7 +723,8 @@
       </div>
       <div id="unverified-banner" class="banner" hidden>We have not seen the snippet on your site yet. You can build a test, and you can start it once the check ticks.</div>
       <div id="member-view-only" class="banner" hidden>You have view-only access. Ask an Owner to make changes.</div>
-      <div class="card" id="first-run" hidden>
+      <p id="no-site-access" class="hint" hidden>You don't have a site yet. Ask the owner to give you access.</p>
+      <div class="card" id="first-run" data-home-main hidden>
         <div class="first-run-head">
           <div>
             <h2>Start here</h2>
@@ -792,7 +816,7 @@
         </ol>
         <p id="first-run-conflict" class="banner" hidden>This domain is already in use. A test runs only where this site's snippet is installed.</p>
       </div>
-      <div class="card" id="sites-card">
+      <div class="card" id="sites-card" data-home-main>
         <h2>Sites</h2>
         <p class="hint" style="margin-top:0;">Each site has its own snippet. pivitlab only runs a test on the domains you add here. www, https:// and a trailing path are saved as the bare domain. Edit changes the name and the website. Remove asks you to confirm first.</p>
         <p class="hint" id="sites-signals-help"></p>
@@ -806,17 +830,17 @@
           <p id="sites-add-warning" class="banner" role="status" hidden></p>
         </form>
       </div>
-      <div class="card" id="review-requests-card" hidden>
+      <div class="card" id="review-requests-card" data-home-main hidden>
         <h2>Review requests</h2>
         <p class="hint" style="margin-top:0;">A viewer asked you to look at a test. You decide whether to stop. Marking it seen does not stop the test or reveal a result.</p>
         <div id="review-requests-list"></div>
       </div>
-      <div class="card" id="owner-notices-card" hidden>
+      <div class="card" id="owner-notices-card" data-home-main hidden>
         <h2>Notices</h2>
         <p class="hint" style="margin-top:0;">Shown here when an email was not sent. Dismiss a notice once you have seen it.</p>
         <div id="owner-notices-list"></div>
       </div>
-      <div class="page-head">
+      <div class="page-head" id="home-experiments-head" data-home-main>
         <div>
           <h1>Experiments</h1>
           <p class="hint" style="margin:4px 0 0;">Open a test for variants, goals and results. New tests stay draft until you start them.</p>
@@ -827,7 +851,7 @@
           <button type="button" id="new-experiment-btn" onclick="startNewExperiment()">New experiment</button>
         </div>
       </div>
-      <div class="card" id="home-list-card">
+      <div class="card" id="home-list-card" data-home-main>
         <p id="exp-list-msg" class="hint">Loading…</p>
         <table id="exp-list-table" class="table-cards">
           <thead>
@@ -838,7 +862,7 @@
           <tbody id="exp-list-body"></tbody>
         </table>
       </div>
-      <div class="card" id="host-hits-card">
+      <div class="card" id="host-hits-card" data-home-main>
         <h2>Snippet traffic</h2>
         <p class="hint" style="margin-top:0;">Hits to the snippet and the public API over the last 30 days, by the host that was called and the customer site that sent them. Health checks are not counted. Test traffic is not counted from now on.</p>
         <p id="host-hits-exclusions" class="hint"></p>
@@ -1205,6 +1229,12 @@
         </div>
       </div>
       <p id="team-denied" class="hint" hidden></p>
+      <section class="card" id="team-requests" hidden>
+        <h2>Access requests</h2>
+        <div id="team-requests-list"></div>
+        <p id="team-requests-error" class="error-msg"></p>
+        <p id="team-requests-msg" class="hint"></p>
+      </section>
       <section class="card" id="team-people-card" hidden>
         <h2>People</h2>
         <p class="hint" id="team-people-hint" style="margin-top:0;"></p>
@@ -1248,15 +1278,17 @@
         </div>
       </section>
       <section class="card" id="team-card" hidden>
-        <p class="hint" style="margin-top:0;">Invite a Member or another Owner to this agency. You can open this link as often as you like. It’s used up once you join. It lasts 7 days and can be revoked. Joining adds them to this agency. It does not create a new agency. We’ll email a 6-digit code to the invited address when they press Join this agency.</p>
         <h2>Invite someone</h2>
-        <p class="hint" style="margin-top:0;">Only an Owner can invite. Email the link, or create a link to copy. pivitlab shows the link once.</p>
+        <p class="hint" id="team-invite-help" style="margin-top:0;">Invite someone to a site in this agency. Enter their work email, choose the sites, and choose Edit or View. Email the invite, or create a link to copy. The link is shown once. You can open this link as often as you like. It’s used up once you join. It lasts 7 days. Joining adds them to this agency. It does not create a new agency. Only an Owner can invite.</p>
         <label for="team-email">Work email</label>
         <input id="team-email" type="email" maxlength="254" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="colleague@company.com">
-        <label for="team-role">Role</label>
-        <select id="team-role">
-          <option value="member">Member</option>
-          <option value="owner">Owner</option>
+        <fieldset class="team-sites" id="team-sites">
+          <legend>Sites</legend>
+        </fieldset>
+        <label for="team-access">Access</label>
+        <select id="team-access">
+          <option value="editor">Edit</option>
+          <option value="viewer">View</option>
         </select>
         <div class="inline-actions" style="margin-top:10px;">
           <button type="button" id="team-email-invite">Email the invite</button>
@@ -1275,7 +1307,7 @@
         <div class="table-scroll" id="team-table-wrap" hidden>
           <table>
             <thead>
-              <tr><th>Email</th><th>Role</th><th>Expires</th><th>Sent</th><th></th></tr>
+              <tr><th>Email</th><th>Site</th><th>Access</th><th></th></tr>
             </thead>
             <tbody id="team-body"></tbody>
           </table>
@@ -1668,29 +1700,80 @@ function ownerBannerDismissed() {
   try { return sessionStorage.getItem('pivit-owner-password-banner') === '1'; } catch (err) { return false; }
 }
 
-function applySessionChrome() {
-  const me = sessionMe || {};
-  const badge = document.getElementById('role-badge');
-  if (badge) {
-    badge.hidden = false;
-    badge.textContent = UI.roleBadgeLabel({
-      superadmin: me.superadmin === true,
-      membership: me.membership,
-    });
-  }
-  const usersNav = document.getElementById('nav-page-users');
-  if (usersNav) usersNav.hidden = !UI.canOpenUsers(me);
-  const teamNav = document.getElementById('nav-page-team');
-  if (teamNav) teamNav.hidden = !UI.canOpenTeam(me);
-  const canChange = UI.canChangeAgency(me);
-  const createNav = document.getElementById('nav-page-create');
-  if (createNav) createNav.hidden = !canChange;
+function applyNavHidden(id, hidden) {
+  const el = document.getElementById(id);
+  if (el) el.hidden = hidden;
+}
+
+function hideEmptyNavGroups() {
   document.querySelectorAll('.sidebar-nav .nav-group').forEach((group) => {
     const items = group.querySelectorAll('.nav-item');
     group.hidden = items.length > 0 && Array.from(items).every((item) => item.hidden);
   });
+}
+
+function paintHomeAccess() {
+  const kind = UI.collaboratorKind(sessionMe);
+  const none = kind === 'none';
+  const empty = document.getElementById('no-site-access');
+  if (empty) {
+    empty.hidden = !none;
+    empty.textContent = UI.COLLABORATOR_EMPTY;
+  }
+  document.querySelectorAll('[data-home-main]').forEach((el) => {
+    if (!none || el.id === 'first-run') return;
+    el.hidden = true;
+  });
+  if (kind) {
+    const card = document.getElementById('first-run');
+    if (card) card.hidden = true;
+    const unverified = document.getElementById('unverified-banner');
+    if (unverified) unverified.hidden = true;
+  }
+}
+
+function applySessionChrome() {
+  const me = sessionMe || {};
+  const badge = document.getElementById('role-badge');
+  if (badge) {
+    const label = UI.roleBadgeLabel({
+      superadmin: me.superadmin === true,
+      membership: me.membership,
+      site_grants: me.site_grants,
+    });
+    badge.hidden = !label;
+    badge.textContent = label;
+  }
+  const canChange = UI.canChangeAgency(me);
+  const kind = UI.collaboratorKind(me);
+  if (kind) {
+    const labels = UI.visibleNav(me) || [];
+    const nav = {
+      'nav-page-home': 'Home',
+      'nav-page-integrations': 'Integrations',
+      'nav-page-create': 'Create experiment',
+      'nav-page-preview': 'Preview & manage',
+      'nav-page-status': 'Start & pause',
+      'nav-page-signals': 'Signals',
+      'nav-page-audit': 'Audit log',
+      'nav-page-team': 'Team',
+      'nav-page-users': 'Users',
+    };
+    Object.keys(nav).forEach((id) => applyNavHidden(id, labels.indexOf(nav[id]) === -1));
+  } else {
+    applyNavHidden('nav-page-home', false);
+    applyNavHidden('nav-page-integrations', false);
+    applyNavHidden('nav-page-preview', false);
+    applyNavHidden('nav-page-status', false);
+    applyNavHidden('nav-page-signals', false);
+    applyNavHidden('nav-page-audit', false);
+    applyNavHidden('nav-page-users', !UI.canOpenUsers(me));
+    applyNavHidden('nav-page-team', !UI.canOpenTeam(me));
+    applyNavHidden('nav-page-create', !canChange);
+  }
+  hideEmptyNavGroups();
   const newExperiment = document.getElementById('new-experiment-btn');
-  if (newExperiment) newExperiment.hidden = !canChange;
+  if (newExperiment) newExperiment.hidden = !UI.canCreateExperiment(me);
   const viewersBtn = document.getElementById('viewers-btn');
   if (viewersBtn) viewersBtn.hidden = !canChange;
   const archivedBanner = document.getElementById('agency-archived-banner');
@@ -1706,9 +1789,10 @@ function applySessionChrome() {
   }
   const memberNote = document.getElementById('member-view-only');
   if (memberNote) {
-    memberNote.hidden = canChange || me.membership !== 'member';
+    memberNote.hidden = !UI.showViewOnlyBanner(me);
     memberNote.textContent = UI.VIEW_ONLY_NOTE;
   }
+  paintHomeAccess();
   const integrationsNote = document.getElementById('integrations-readonly');
   if (integrationsNote) {
     integrationsNote.hidden = canChange || me.membership !== 'member';
@@ -1863,34 +1947,66 @@ function showTeamLink(result) {
   fresh.hidden = false;
 }
 
+function inviteActionCell(id, kind) {
+  const resend = kind === 'site' ? 'data-site-invite-resend' : 'data-invite-resend';
+  const revoke = kind === 'site' ? 'data-site-invite-revoke' : 'data-invite-revoke';
+  return `<button type="button" class="btn-ghost" ${resend}="${id}">Resend</button> <button type="button" class="btn-ghost" ${revoke}="${id}">Revoke</button>`;
+}
+
+function siteInviteSitesHtml(invite) {
+  const sites = invite.sites || [];
+  if (!sites.length) return '—';
+  return '<div class="site-grants">' + sites.map((site) => {
+    const name = site.name || 'Site';
+    return `<span class="site-grant"><span class="site-grant-name">${UI.escapeHtml(name)}</span></span>`;
+  }).join('') + '</div>';
+}
+
+function siteInviteChipsHtml(invite) {
+  const sites = invite.sites || [];
+  if (!sites.length) return '—';
+  return '<div class="site-grants">' + sites.map((site) => (
+    `<span class="grant-chip">${UI.escapeHtml(UI.grantWord(site.role))}</span>`
+  )).join('') + '</div>';
+}
+
 async function loadTeamInvites() {
   const body = document.getElementById('team-body');
   const empty = document.getElementById('team-empty');
   const wrap = document.getElementById('team-table-wrap');
   if (!body) return;
-  const result = await callApi('/api/account/members/invites');
-  if (!result.ok) {
+  const [siteResult, accountResult] = await Promise.all([
+    callApi('/api/account/site-invites'),
+    callApi('/api/account/members/invites'),
+  ]);
+  if (!siteResult.ok && !accountResult.ok) {
     const errorEl = document.getElementById('team-error');
-    if (errorEl && !errorEl.textContent) errorEl.textContent = apiErrorText(result);
+    if (errorEl && !errorEl.textContent) errorEl.textContent = apiErrorText(siteResult);
     return;
   }
-  const rows = result.data.invites || [];
-  if (empty) empty.hidden = rows.length > 0;
-  if (wrap) wrap.hidden = rows.length === 0;
-  body.innerHTML = rows.map((invite) => {
-    const when = new Date(invite.expires_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const siteRows = siteResult.ok ? (siteResult.data.invites || []) : [];
+  const accountRows = accountResult.ok ? (accountResult.data.invites || []) : [];
+  const rows = siteRows.map((invite) => {
+    const id = UI.escapeHtml(invite.id);
+    const sent = UI.teamSentLabel(invite);
+    return `<tr>
+      <td>${UI.escapeHtml(invite.email)}<p class="hint">${UI.escapeHtml(sent)}</p></td>
+      <td>${siteInviteSitesHtml(invite)}</td>
+      <td>${siteInviteChipsHtml(invite)}</td>
+      <td>${inviteActionCell(id, 'site')}</td>
+    </tr>`;
+  }).concat(accountRows.map((invite) => {
     const id = UI.escapeHtml(invite.id);
     return `<tr>
-      <td>${UI.escapeHtml(invite.email)}</td>
+      <td>${UI.escapeHtml(invite.email)}<p class="hint">${UI.escapeHtml(UI.teamSentLabel(invite))}</p></td>
+      <td>—</td>
       <td>${UI.escapeHtml(UI.membershipWord(invite.role))}</td>
-      <td>${UI.escapeHtml(when)}</td>
-      <td>${UI.escapeHtml(UI.teamSentLabel(invite))}</td>
-      <td>
-        <button type="button" class="btn-ghost" data-invite-resend="${id}">Resend</button>
-        <button type="button" class="btn-ghost" data-invite-revoke="${id}">Revoke</button>
-      </td>
+      <td>${inviteActionCell(id, 'account')}</td>
     </tr>`;
-  }).join('');
+  }));
+  if (empty) empty.hidden = rows.length > 0;
+  if (wrap) wrap.hidden = rows.length === 0;
+  body.innerHTML = rows.join('');
 }
 
 let teamPeople = [];
@@ -1923,8 +2039,70 @@ async function loadTeam() {
   if (hint) hint.textContent = UI.teamPeopleHint(manage);
   if (!allowed) return;
   await loadTeamPeople();
-  if (manage) await loadTeamInvites();
+  if (manage) {
+    await ensureAccountSites();
+    paintTeamSites();
+    await loadTeamRequests();
+    await loadTeamInvites();
+  }
   if (ownAgency) await loadAgencies();
+}
+
+function paintTeamSites() {
+  const box = document.getElementById('team-sites');
+  if (!box) return;
+  if (!accountSites.length) {
+    box.innerHTML = '<legend>Sites</legend><p class="hint">Add a site on Home before you invite someone.</p>';
+    return;
+  }
+  box.innerHTML = '<legend>Sites</legend>' + accountSites.map((site) => {
+    const id = 'team-site-' + site.id;
+    const label = domainLabel(site) || site.name || 'Site';
+    return `<label class="check" for="${UI.escapeHtml(id)}"><input type="checkbox" id="${UI.escapeHtml(id)}" value="${UI.escapeHtml(site.id)}"> ${UI.escapeHtml(label)}</label>`;
+  }).join('');
+}
+
+function teamSiteOptions() {
+  if (!accountSites.length) return '<option value="">Add a site on Home first</option>';
+  return accountSites.map((site) => {
+    const label = domainLabel(site) || site.name || 'Site';
+    return `<option value="${UI.escapeHtml(site.id)}">${UI.escapeHtml(label)}</option>`;
+  }).join('');
+}
+
+async function loadTeamRequests() {
+  const section = document.getElementById('team-requests');
+  const list = document.getElementById('team-requests-list');
+  const errorEl = document.getElementById('team-requests-error');
+  if (!section || !list) return;
+  const result = await callApi('/api/access-requests/pending');
+  if (!result.ok) {
+    section.hidden = false;
+    list.innerHTML = '';
+    if (errorEl) errorEl.textContent = apiErrorText(result);
+    return;
+  }
+  const rows = (result.data && result.data.requests) || [];
+  if (!rows.length) {
+    section.hidden = true;
+    list.innerHTML = '';
+    return;
+  }
+  section.hidden = false;
+  list.innerHTML = rows.map((row) => {
+    const id = UI.escapeHtml(row.id);
+    const website = row.website ? String(row.website) : '';
+    return `<div class="team-request" data-request="${id}">
+      <p><strong>${UI.escapeHtml(UI.accessRequestLine(row))}</strong><br><span class="hint">${UI.escapeHtml(website)}</span></p>
+      <button type="button" data-request-approve="${id}">Approve</button>
+      <button type="button" class="btn-ghost" data-request-decline="${id}">Decline</button>
+      <div class="team-approve" hidden>
+        <label>Site <select data-approve-site>${teamSiteOptions()}</select></label>
+        <label>Access <select data-approve-role><option value="editor">Edit</option><option value="viewer">View</option></select></label>
+        <button type="button" data-approve-send="${id}">Send the invite</button>
+      </div>
+    </div>`;
+  }).join('');
 }
 
 function findTeamPerson(id) {
@@ -1974,8 +2152,12 @@ function renderTeamPeople() {
     const tests = person.kind === 'viewer'
       ? `<p class="hint">${Number(person.experiment_count) || 0} ${(Number(person.experiment_count) || 0) === 1 ? 'test' : 'tests'} assigned</p>`
       : '';
-    const decision = UI.teamActions(person, teamPeople, selfEmail, manage);
-    const roleCell = teamRoleCell(person, decision, manage);
+    const decision = person.role === 'collaborator'
+      ? { actions: [], reason: '' }
+      : UI.teamActions(person, teamPeople, selfEmail, manage);
+    const roleCell = person.role === 'collaborator'
+      ? teamGrantCell(person, manage)
+      : teamRoleCell(person, decision, manage);
     const buttons = decision.actions.map((action) => {
       const klass = action.danger && !action.blocked ? 'btn-danger' : 'btn-ghost';
       const disabled = action.blocked ? ' disabled' : '';
@@ -2000,6 +2182,21 @@ function renderTeamPeople() {
     </tr>`;
   }).join('');
   table.classList.add('is-visible');
+}
+
+function teamGrantCell(person, manage) {
+  const grants = Array.isArray(person.site_grants) ? person.site_grants : [];
+  if (!grants.length) return '<span class="hint">No site</span>';
+  const who = UI.personIdentity(person).primary;
+  return '<div class="site-grants">' + grants.map((grant) => {
+    const name = grant.name || 'Site';
+    if (!manage) {
+      return `<span class="site-grant"><span class="site-grant-name">${UI.escapeHtml(name)}</span><span class="grant-chip">${UI.escapeHtml(UI.grantWord(grant.role))}</span></span>`;
+    }
+    const editor = grant.role === 'editor' ? ' selected' : '';
+    const viewer = grant.role === 'viewer' ? ' selected' : '';
+    return `<span class="site-grant"><span class="site-grant-name">${UI.escapeHtml(name)}</span><select data-grant-role="${UI.escapeHtml(grant.id)}" aria-label="Access on ${UI.escapeHtml(name)} for ${UI.escapeHtml(who)}"><option value="editor"${editor}>Edit</option><option value="viewer"${viewer}>View</option></select><button type="button" class="btn-ghost" data-grant-remove="${UI.escapeHtml(grant.id)}" data-team-id="${UI.escapeHtml(person.id)}">Remove</button></span>`;
+  }).join('') + '</div>';
 }
 
 function teamRoleCell(person, decision, manage) {
@@ -2065,6 +2262,24 @@ function closeTeamConfirm() {
   syncModalScrollLock();
 }
 
+function openGrantConfirm(person, grant) {
+  const copy = UI.grantRemoveConfirm(person, grant);
+  if (!copy || !grant) return;
+  teamPending = { id: person.id, action: 'remove-grant', grantId: grant.id };
+  document.getElementById('team-confirm-title').textContent = copy.title;
+  document.getElementById('team-confirm-body').textContent = copy.body;
+  const go = document.getElementById('team-confirm-go');
+  go.textContent = copy.confirm;
+  go.classList.toggle('btn-danger', copy.danger === true);
+  go.disabled = false;
+  const error = document.getElementById('team-confirm-error');
+  error.hidden = true;
+  error.textContent = '';
+  document.getElementById('team-confirm').classList.add('active');
+  syncModalScrollLock();
+  document.getElementById('team-confirm-cancel').focus();
+}
+
 function openTeamConfirm(person, action) {
   const copy = UI.teamConfirm(action, person);
   const decision = UI.teamActions(person, teamPeople, sessionMe && sessionMe.email, teamManageAllowed());
@@ -2098,7 +2313,12 @@ async function confirmTeamAction() {
   }
   if (go) go.disabled = true;
   let result;
-  if (pending.action === 'remove') {
+  if (pending.action === 'remove-grant') {
+    result = await callApi('/api/account/site-grants/' + encodeURIComponent(pending.grantId), {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
+  } else if (pending.action === 'remove') {
     result = await callApi(`/api/account/members/${encodeURIComponent(person.id)}`, {
       method: 'DELETE',
       headers: authHeaders(),
@@ -2118,10 +2338,12 @@ async function confirmTeamAction() {
     await loadTeamPeople();
     return;
   }
-  teamFlash = UI.teamDoneMessage(pending.action);
+  teamFlash = pending.action === 'remove-grant'
+    ? 'Removed from that site. They lose that site only.'
+    : UI.teamDoneMessage(pending.action);
   closeTeamConfirm();
   await loadTeamPeople();
-  if (pending.action !== 'remove') loadClients();
+  if (pending.action !== 'remove' && pending.action !== 'remove-grant') loadClients();
 }
 
 async function saveTeamViewer() {
@@ -2223,12 +2445,21 @@ async function createTeamInvite(send) {
   const fresh = document.getElementById('team-fresh');
   if (errorEl) errorEl.textContent = '';
   if (fresh) fresh.hidden = true;
-  const result = await callApi('/api/account/members/invites', {
+  const role = document.getElementById('team-access').value;
+  const sites = Array.from(document.querySelectorAll('#team-sites input[type="checkbox"]:checked')).map((box) => ({
+    site_id: box.value,
+    role,
+  }));
+  if (!sites.length) {
+    if (errorEl) errorEl.textContent = 'Choose a site.';
+    return;
+  }
+  const result = await callApi('/api/account/site-invites', {
     method: 'POST',
     headers: authHeaders(),
     body: JSON.stringify({
       email: document.getElementById('team-email').value,
-      role: document.getElementById('team-role').value,
+      sites,
       send: send === true,
     }),
   });
@@ -2237,8 +2468,31 @@ async function createTeamInvite(send) {
     return;
   }
   document.getElementById('team-email').value = '';
+  document.querySelectorAll('#team-sites input[type="checkbox"]').forEach((box) => { box.checked = false; });
   showTeamLink(result.data);
   await loadTeamInvites();
+}
+
+function findTeamGrant(person, grantId) {
+  if (!person || !Array.isArray(person.site_grants)) return null;
+  return person.site_grants.find((grant) => grant && String(grant.id) === String(grantId)) || null;
+}
+
+async function changeGrantRole(grantId, role) {
+  const errorEl = document.getElementById('team-people-error');
+  if (errorEl) errorEl.textContent = '';
+  const result = await callApi('/api/account/site-grants/' + encodeURIComponent(grantId), {
+    method: 'PATCH',
+    headers: authHeaders(),
+    body: JSON.stringify({ role }),
+  });
+  if (!result.ok) {
+    if (errorEl) errorEl.textContent = apiErrorText(result);
+    renderTeamPeople();
+    return;
+  }
+  teamFlash = 'Access updated.';
+  await loadTeamPeople();
 }
 
 async function loadInvites() {
@@ -2347,17 +2601,27 @@ function ensureAccountSites() {
   return accountSitesLoad;
 }
 
+function sitesForPicker(id) {
+  if (id !== 'wizard-site' || UI.collaboratorKind(sessionMe) !== 'edit') return accountSites;
+  const allowed = {};
+  (sessionMe.site_grants || []).forEach((grant) => {
+    if (grant && grant.role === 'editor' && grant.site_id) allowed[String(grant.site_id)] = true;
+  });
+  return accountSites.filter((site) => allowed[String(site.id)]);
+}
+
 function paintSitePickers() {
-  const show = accountSites.length > 1;
   ['setup-site', 'wizard-site', 'snippet-site'].forEach((id) => {
     const select = document.getElementById(id);
     const wrap = document.getElementById(id + '-wrap');
     if (!select) return;
-    const options = ['<option value="">Choose a site</option>'].concat(accountSites.map((site) => {
+    const sites = sitesForPicker(id);
+    const show = sites.length > 1;
+    const options = ['<option value="">Choose a site</option>'].concat(sites.map((site) => {
       const label = domainLabel(site) || 'Site';
       return `<option value="${UI.escapeHtml(site.id)}">${UI.escapeHtml(label)}</option>`;
     }));
-    const signature = accountSites.map((site) => `${site.id}:${domainLabel(site) || 'Site'}`).join('|');
+    const signature = sites.map((site) => `${site.id}:${domainLabel(site) || 'Site'}`).join('|');
     if (select.dataset.siteOptions !== signature) {
       select.innerHTML = options.join('');
       select.dataset.siteOptions = signature;
@@ -2370,7 +2634,7 @@ function paintSitePickers() {
     if (wrap) wrap.hidden = !show || (id === 'setup-site' && !agencyCanChange());
   });
   const needed = document.getElementById('snippet-site-needed');
-  if (needed) needed.hidden = !(show && !chosenSiteId);
+  if (needed) needed.hidden = !(accountSites.length > 1 && !chosenSiteId);
 }
 
 function integrationStatusHtml(site) {
@@ -2378,7 +2642,8 @@ function integrationStatusHtml(site) {
   const id = site.ga4_measurement_id ? ` (${site.ga4_measurement_id})` : '';
   const ga4 = (sending ? 'GA4: on' : 'GA4: off') + id;
   const layer = site.datalayer_events === true ? 'on' : 'off';
-  return `<p class="hint integration-status">${UI.escapeHtml(ga4)} · dataLayer events: ${layer} · <a href="#integrations">Manage in Integrations</a></p>`;
+  const manage = UI.collaboratorKind(sessionMe) ? '' : ' · <a href="#integrations">Manage in Integrations</a>';
+  return `<p class="hint integration-status">${UI.escapeHtml(ga4)} · dataLayer events: ${layer}${manage}</p>`;
 }
 
 function siteById(siteId) {
@@ -2532,8 +2797,11 @@ function paintSitesCard(sites) {
     const sampleHtml = sampleNote === 'Sample rate: every visit'
       ? ''
       : `<span class="hint">${UI.escapeHtml(sampleNote)}</span>`;
+    const signalsControl = UI.collaboratorKind(sessionMe)
+      ? ''
+      : `<label class="check" for="signals-site-${UI.escapeHtml(site.id)}"><input type="checkbox" id="signals-site-${UI.escapeHtml(site.id)}" data-signals-enabled${site.signals_enabled === true ? ' checked' : ''}${readOnly ? ' disabled' : ''}> Signals</label>`;
     const signalsSwitch = `<div class="site-signals" data-signals-form="${UI.escapeHtml(site.id)}">
-          <label class="check" for="signals-site-${UI.escapeHtml(site.id)}"><input type="checkbox" id="signals-site-${UI.escapeHtml(site.id)}" data-signals-enabled${site.signals_enabled === true ? ' checked' : ''}${readOnly ? ' disabled' : ''}> Signals</label>
+          ${signalsControl}
           ${sampleHtml}
           <button type="button" class="btn-ghost" data-signals-open="${UI.escapeHtml(site.id)}">Visits</button>
           <p class="error-msg" data-signals-error></p>
@@ -2712,6 +2980,13 @@ async function refreshFirstRun() {
   const card = document.getElementById('first-run');
   const unverified = document.getElementById('unverified-banner');
   const dismiss = document.getElementById('first-run-dismiss');
+  if (UI.collaboratorKind(sessionMe)) {
+    const result = await callApi('/api/setup');
+    if (result.ok) applyAccountSites(result.data);
+    paintHomeAccess();
+    stopFirstRunPoll();
+    return;
+  }
   const result = await callApi('/api/setup');
   if (!result.ok) {
     card.hidden = true;
@@ -2768,9 +3043,35 @@ function setTitle(text) {
   document.title = text;
 }
 
+function collaboratorBlocked(hash) {
+  const kind = UI.collaboratorKind(sessionMe);
+  if (!kind) return false;
+  if (kind === 'none') return hash !== '#home';
+  if (/^#experiment\//i.test(hash)) return false;
+  const labels = UI.visibleNav(sessionMe) || [];
+  if (UI.auditRoute(hash)) return labels.indexOf('Audit log') === -1;
+  if (UI.teamRoute(hash)) return labels.indexOf('Team') === -1;
+  if (UI.usersRoute(hash)) return labels.indexOf('Users') === -1;
+  const pages = {
+    '#home': 'Home',
+    '#integrations': 'Integrations',
+    '#create': 'Create experiment',
+    '#preview': 'Preview & manage',
+    '#status': 'Start & pause',
+    '#signals': 'Signals',
+  };
+  const label = pages[hash];
+  if (!label) return false;
+  return labels.indexOf(label) === -1;
+}
+
 async function applyRoute() {
   const token = ++routeToken;
   const hash = location.hash || '#home';
+  if (collaboratorBlocked(hash)) {
+    if ((location.hash || '#home') !== '#home') location.hash = '#home';
+    return;
+  }
   const expMatch = hash.match(/^#experiment\/([0-9a-f-]{36})(?:\/(overview|variants|goals|results|settings))?$/i);
   if (expMatch) {
     showPage('page-detail');
@@ -2817,7 +3118,7 @@ async function applyRoute() {
     await loadSignals(token);
     return;
   }
-  if (hash === '#create' && !agencyCanChange()) {
+  if (hash === '#create' && !UI.canCreateExperiment(sessionMe)) {
     go('#home');
     return;
   }
@@ -2845,6 +3146,16 @@ function agencyCanChange() {
   return UI.canChangeAgency(sessionMe);
 }
 
+function canEditExperiment(exp) {
+  if (agencyCanChange()) return true;
+  return !!(exp && UI.canEditSite(sessionMe, exp.site_id));
+}
+
+const OWNER_ONLY_ACTIONS = new Set([
+  'archive-experiment', 'delete-experiment', 'reveal-early',
+  'conclusion-generate', 'conclusion-release', 'save-settings', 'test-traffic',
+]);
+
 const MEMBER_WRITE_ACTIONS = new Set([
   'edit-basics', 'set-status', 'add-variant', 'save-variant', 'make-edits', 'toggle-variant',
   'delete-variant', 'add-goal-row', 'save-goals', 'remove-goal', 'add-goal',
@@ -2854,22 +3165,28 @@ const MEMBER_WRITE_ACTIONS = new Set([
 
 function stripMemberControls(root) {
   if (agencyCanChange()) return;
+  const editing = canEditExperiment(currentDetail);
   const scope = root && root.querySelectorAll ? root : document;
   scope.querySelectorAll('[data-action]').forEach((btn) => {
-    if (MEMBER_WRITE_ACTIONS.has(btn.getAttribute('data-action'))) btn.hidden = true;
+    const action = btn.getAttribute('data-action');
+    if (!action) return;
+    if (editing && MEMBER_WRITE_ACTIONS.has(action) && !OWNER_ONLY_ACTIONS.has(action)) return;
+    if (MEMBER_WRITE_ACTIONS.has(action) || OWNER_ONLY_ACTIONS.has(action)) btn.hidden = true;
   });
   const addRow = document.getElementById('add-variant-row');
-  if (addRow && scope.contains(addRow)) addRow.hidden = true;
+  if (addRow && scope.contains(addRow) && !editing) addRow.hidden = true;
   ['settings-name', 'settings-url', 'settings-match', 'settings-element', 'settings-activation', 'settings-activation-value', 'settings-activation-js', 'settings-hosts', 'settings-client', 'settings-status', 'settings-ga4', 'settings-datalayer'].forEach((id) => {
     const el = document.getElementById(id);
     if (el && scope.contains(el)) el.disabled = true;
   });
-  scope.querySelectorAll('.var-name, [data-var-split]').forEach((el) => { el.disabled = true; });
-  scope.querySelectorAll('[data-planner] input, [data-planner] [data-plan-choice]').forEach((el) => { el.disabled = true; });
+  if (!editing) {
+    scope.querySelectorAll('.var-name, [data-var-split]').forEach((el) => { el.disabled = true; });
+    scope.querySelectorAll('[data-planner] input, [data-planner] [data-plan-choice]').forEach((el) => { el.disabled = true; });
+  }
 }
 
 function startNewExperiment() {
-  if (!agencyCanChange()) {
+  if (!UI.canCreateExperiment(sessionMe)) {
     go('#home');
     return;
   }
@@ -3635,7 +3952,7 @@ function renderDetail() {
         </div>
       </div>
       <div class="header-actions">
-        ${agencyCanChange() ? '<button type="button" class="btn-ghost" data-action="edit-basics">Edit basics</button>' : ''}
+        ${canEditExperiment(exp) ? '<button type="button" class="btn-ghost" data-action="edit-basics">Edit basics</button>' : ''}
         <button type="button" class="btn-ghost" data-action="preview">Preview</button>
         <button type="button" class="btn-ghost" data-snippet-toggle>Copy snippet</button>
         ${action ? `<button type="button" data-action="set-status" data-status="${action.next}">${action.label}</button>` : ''}
@@ -4727,12 +5044,13 @@ function siteDomainsFor(siteId) {
 // The draft's own site wins. A later remembered site must not hide a mismatch.
 // One site on the account is used even when nothing has been chosen yet.
 function wizardResolvedSiteId() {
+  const sites = sitesForPicker('wizard-site');
   if (wizard.siteId) {
-    const pinned = UI.wizardSiteValue(accountSites, wizard.siteId);
-    if (pinned && (accountSites.length === 1 || String(pinned) === String(wizard.siteId))) return pinned;
+    const pinned = UI.wizardSiteValue(sites, wizard.siteId);
+    if (pinned && (sites.length === 1 || String(pinned) === String(wizard.siteId))) return pinned;
   }
   return UI.wizardSiteValue(
-    accountSites,
+    sites,
     (wizard.siteChosen || wizard.expId) ? chosenSiteId : ''
   );
 }
@@ -6501,7 +6819,7 @@ async function saveWizardPlan() {
 }
 
 function openExperimentInWizard(exp) {
-  if (!agencyCanChange() || !exp || !exp.id) return;
+  if (!canEditExperiment(exp) || !exp || !exp.id) return;
   resetWizard();
   wizard.editing = true;
   wizard.expId = exp.id;
@@ -7491,10 +7809,10 @@ async function loadManageVariants() {
       </div>
       <div class="vc-actions">
         <button type="button" class="btn-ghost" data-manage="preview" data-id="${v.id}">Preview</button>
-        ${agencyCanChange() ? `<button type="button" class="btn-ghost" data-manage="edit" data-id="${v.id}">Make edits</button>` : ''}
+        ${canEditExperiment(result.data) ? `<button type="button" class="btn-ghost" data-manage="edit" data-id="${v.id}">Make edits</button>` : ''}
         <button type="button" class="btn-ghost" data-manage="open">Open experiment</button>
-        ${agencyCanChange() ? `<button type="button" class="btn-ghost" data-manage="toggle" data-id="${v.id}" data-enabled="${v.enabled ? 'false' : 'true'}">${v.enabled ? 'Pause' : 'Resume'}</button>` : ''}
-        ${agencyCanChange() ? `<button type="button" class="btn-danger" data-manage="delete" data-id="${v.id}">Delete</button>` : ''}
+        ${canEditExperiment(result.data) ? `<button type="button" class="btn-ghost" data-manage="toggle" data-id="${v.id}" data-enabled="${v.enabled ? 'false' : 'true'}">${v.enabled ? 'Pause' : 'Resume'}</button>` : ''}
+        ${canEditExperiment(result.data) ? `<button type="button" class="btn-danger" data-manage="delete" data-id="${v.id}">Delete</button>` : ''}
       </div>
     `;
     listEl.appendChild(card);
@@ -7546,13 +7864,14 @@ function renderStatusPage() {
   const label = exp.status ? exp.status.charAt(0).toUpperCase() + exp.status.slice(1) : '';
   current.textContent = label;
   const action = UI.statusAction(exp.status);
-  const main = agencyCanChange() && action
+  const editable = canEditExperiment(exp);
+  const main = editable && action
     ? `<button type="button" id="status-main" data-next="${UI.escapeHtml(action.next)}">${UI.escapeHtml(action.label)}</button>`
     : '';
   const archive = !agencyCanChange() || exp.status === 'archived'
     ? ''
     : '<button type="button" class="btn-danger" id="status-archive">Archive</button>';
-  const note = agencyCanChange() ? '' : `<p class="hint">${UI.escapeHtml(UI.VIEW_ONLY_NOTE)}</p>`;
+  const note = editable ? '' : `<p class="hint">${UI.escapeHtml(UI.VIEW_ONLY_NOTE)}</p>`;
   actions.innerHTML = `${note}${main}${archive}<button type="button" class="btn-ghost" id="status-open">Open in Settings</button>`;
 }
 
@@ -8266,20 +8585,74 @@ document.getElementById('team-copy').addEventListener('click', async () => {
   } catch (err) { /* the selected link can still be copied */ }
 });
 document.getElementById('team-body').addEventListener('click', async (event) => {
+  const siteResend = event.target.closest('[data-site-invite-resend]');
+  const siteRevoke = event.target.closest('[data-site-invite-revoke]');
   const resend = event.target.closest('[data-invite-resend]');
   const revoke = event.target.closest('[data-invite-revoke]');
-  const button = resend || revoke;
+  const button = siteResend || siteRevoke || resend || revoke;
   if (!button) return;
   const errorEl = document.getElementById('team-error');
   if (errorEl) errorEl.textContent = '';
-  const id = button.getAttribute(resend ? 'data-invite-resend' : 'data-invite-revoke');
-  const path = resend ? `/api/account/members/invites/${id}/resend` : `/api/account/members/invites/${id}/revoke`;
+  let path = '';
+  if (siteResend) path = '/api/account/site-invites/' + siteResend.getAttribute('data-site-invite-resend') + '/resend';
+  else if (siteRevoke) path = '/api/account/site-invites/' + siteRevoke.getAttribute('data-site-invite-revoke') + '/revoke';
+  else if (resend) path = '/api/account/members/invites/' + resend.getAttribute('data-invite-resend') + '/resend';
+  else path = '/api/account/members/invites/' + revoke.getAttribute('data-invite-revoke') + '/revoke';
   const result = await callApi(path, { method: 'POST' });
   if (!result.ok) {
     if (errorEl) errorEl.textContent = apiErrorText(result);
     return;
   }
-  if (resend) showTeamLink(result.data);
+  if (siteResend || resend) showTeamLink(result.data);
+  await loadTeamInvites();
+});
+
+document.getElementById('team-requests-list').addEventListener('click', async (event) => {
+  const approve = event.target.closest('[data-request-approve]');
+  const decline = event.target.closest('[data-request-decline]');
+  const send = event.target.closest('[data-approve-send]');
+  const errorEl = document.getElementById('team-requests-error');
+  const msg = document.getElementById('team-requests-msg');
+  if (errorEl) errorEl.textContent = '';
+  if (approve) {
+    const row = approve.closest('.team-request');
+    const panel = row && row.querySelector('.team-approve');
+    if (panel) panel.hidden = false;
+    return;
+  }
+  if (!decline && !send) return;
+  const id = (decline || send).getAttribute(decline ? 'data-request-decline' : 'data-approve-send');
+  const row = (decline || send).closest('.team-request');
+  if (decline) {
+    const result = await callApi('/api/access-requests/' + encodeURIComponent(id) + '/decline', { method: 'POST' });
+    if (!result.ok) {
+      if (errorEl) errorEl.textContent = apiErrorText(result);
+      return;
+    }
+    if (msg) msg.textContent = 'Declined. No email was sent.';
+    await loadTeamRequests();
+    return;
+  }
+  const site = row && row.querySelector('[data-approve-site]');
+  const role = row && row.querySelector('[data-approve-role]');
+  if (!site || !site.value) {
+    if (errorEl) errorEl.textContent = 'Choose a site.';
+    return;
+  }
+  const result = await callApi('/api/access-requests/' + encodeURIComponent(id) + '/approve', {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ site_id: site.value, role: role ? role.value : 'editor' }),
+  });
+  if (!result.ok) {
+    if (errorEl) errorEl.textContent = apiErrorText(result);
+    return;
+  }
+  if (msg) msg.textContent = result.data && result.data.emailed
+    ? "We've emailed the invite."
+    : 'The invite is ready. The link is shown once, in case the email did not go out.';
+  if (result.data && result.data.link && !(result.data.emailed)) showTeamLink(result.data);
+  await loadTeamRequests();
   await loadTeamInvites();
 });
 
@@ -8674,6 +9047,13 @@ document.getElementById('users-confirm').addEventListener('click', (event) => {
 });
 
 document.getElementById('team-people-table').addEventListener('click', (event) => {
+  const grantButton = event.target.closest('[data-grant-remove]');
+  if (grantButton && !grantButton.disabled) {
+    const person = findTeamPerson(grantButton.getAttribute('data-team-id'));
+    const grant = findTeamGrant(person, grantButton.getAttribute('data-grant-remove'));
+    if (person && grant) openGrantConfirm(person, grant);
+    return;
+  }
   const button = event.target.closest('[data-team-action]');
   if (!button || button.disabled) return;
   const person = findTeamPerson(button.getAttribute('data-team-id'));
@@ -8706,6 +9086,11 @@ document.getElementById('team-people-table').addEventListener('click', (event) =
   openTeamConfirm(person, action);
 });
 document.getElementById('team-people-table').addEventListener('change', (event) => {
+  const grant = event.target.closest('[data-grant-role]');
+  if (grant) {
+    changeGrantRole(grant.getAttribute('data-grant-role'), grant.value);
+    return;
+  }
   const select = event.target.closest('[data-team-role]');
   if (!select) return;
   changeTeamRole(findTeamPerson(select.getAttribute('data-team-role')), select.value);

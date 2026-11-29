@@ -151,6 +151,20 @@ async function listAccessRequests() {
   return rows.map(publicRequest);
 }
 
+// Still waiting for an Owner to approve or decline. A request that already
+// has a site invite is not pending, even when an older invite code exists.
+async function listPendingAccessRequests() {
+  const { rows } = await db.query(
+    `SELECT id, name, email, website, invite_id, status, site_invite_id, created_at
+     FROM access_requests
+     WHERE site_invite_id IS NULL
+       AND (status IS NULL OR status = 'pending')
+     ORDER BY created_at ASC
+     LIMIT 50`
+  );
+  return rows.map(publicRequest);
+}
+
 async function createInviteForRequest({ id, userId }) {
   const client = await db.pool.connect();
   try {
@@ -215,5 +229,6 @@ module.exports = {
   notifyAddress,
   submitAccessRequest,
   listAccessRequests,
+  listPendingAccessRequests,
   createInviteForRequest,
 };

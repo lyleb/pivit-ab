@@ -132,11 +132,21 @@ for (const rel of wired) {
 for (const rel of filesUnder('src/routes')) {
   assert.ok(!read(rel).includes('site_invites'), rel);
 }
+// The Team screen reads membership and site_grants. The word stays out of
+// the page copy. Other public files still do not name either.
+const dashboardFiles = new Set(['public/admin-ui.js', 'public/index.html']);
 for (const rel of filesUnder('public').concat(filesUnder('snippet'))) {
   if (!/\.(js|html|css)$/.test(rel)) continue;
+  if (dashboardFiles.has(rel)) continue;
   assert.ok(!read(rel).includes('collaborator'), rel);
   assert.ok(!read(rel).includes('site_grants'), rel);
 }
+const dashboard = read('public/index.html');
+const teamCopy = dashboard.slice(dashboard.indexOf('id="page-team"'), dashboard.indexOf('id="page-users"'));
+assert.ok(!teamCopy.includes('collaborator'));
+assert.ok(!teamCopy.includes('site_grants'));
+assert.ok(read('public/admin-ui.js').includes('site_grants'));
+assert.ok(dashboard.includes('site_grants'));
 
 const owner = account();
 const member = account({ role: 'member', siteGrants: [{ siteId: SHOP, role: 'editor' }] });

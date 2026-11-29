@@ -9,6 +9,7 @@ const { denyCollaboratorAccount } = require('../site-access');
 const {
   submitAccessRequest,
   listAccessRequests,
+  listPendingAccessRequests,
   createInviteForRequest,
 } = require('../access-requests');
 const { approveAccessRequest, declineAccessRequest } = require('../site-invite');
@@ -94,6 +95,16 @@ function sendReview(res, result) {
 }
 
 const reviewRouter = express.Router();
+
+reviewRouter.get('/pending', ownerOrAdmin, async (req, res) => {
+  try {
+    const requests = await listPendingAccessRequests();
+    res.set('Cache-Control', 'no-store');
+    res.json({ requests });
+  } catch (err) {
+    res.status(500).json(publicServerError(err));
+  }
+});
 
 reviewRouter.post('/:id/approve', ownerOrAdmin, async (req, res) => {
   try {

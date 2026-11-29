@@ -39,7 +39,8 @@ function personLabel(person) {
 function roleRank(person) {
   if (person.role === 'owner') return 0;
   if (person.role === 'member') return 1;
-  return 2;
+  if (person.role === 'collaborator') return 2;
+  return 3;
 }
 
 // Legacy password sessions have no user id. Everyone else must still belong
@@ -83,7 +84,7 @@ async function listTeam({ accountId, actorUserId }) {
   if (!accountId || !UUID_RE.test(String(accountId))) return notFound();
   if (!(await actorMayRead(accountId, actorUserId))) return notFound();
 
-  const [users, viewers] = await Promise.all([
+  const [users, viewers, grants] = await Promise.all([
     db.query(
       `SELECT u.id, u.email, m.role, u.suspended_at, u.archived_at, u.created_at
        FROM memberships m
@@ -103,7 +104,28 @@ async function listTeam({ accountId, actorUserId }) {
        GROUP BY c.id`,
       [accountId]
     ),
+    db.query(
+      `SELECT g.id, g.user_id, g.site_id, g.role, s.name AS site_name
+       FROM site_grants g
+       JOIN sites s ON s.id = g.site_id
+       WHERE g.account_id = $1
+         AND g.removed_at IS NULL
+       ORDER BY s.name, g.created_at, g.id`,
+      [accountId]
+    ),
   ]);
+
+  const grantsByUser = new Map();
+  grants.rows.forEach((row) => {
+    const key = String(row.user_id);
+    if (!grantsByUser.has(key)) grantsByUser.set(key, []);
+    grantsByUser.get(key).push({
+      id: row.id,
+      site_id: row.site_id,
+      name: row.site_name,
+      role: row.role,
+    });
+  });
 
   const people = users.rows.map((row) => ({
     id: row.id,
@@ -113,6 +135,7 @@ async function listTeam({ accountId, actorUserId }) {
     suspended: row.suspended_at != null,
     archived: row.archived_at != null,
     created_at: row.created_at,
+    site_grants: grantsByUser.get(String(row.id)) || [],
   })).concat(viewers.rows.map((row) => ({
     id: row.id,
     kind: 'viewer',
