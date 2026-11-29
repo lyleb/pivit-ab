@@ -45,6 +45,7 @@ async function main() {
   const { migrate } = require('../src/db/migrate');
   const { applyTenancy } = require('../src/db/tenancy');
   const { applySignup } = require('../src/db/signup');
+  const { applyAccessRequests } = require('../src/db/access-requests');
 
   try {
     await db.query('CREATE EXTENSION IF NOT EXISTS pgcrypto');
@@ -54,6 +55,9 @@ async function main() {
       await client.query('BEGIN');
       await applyTenancy(client);
       await applySignup(client);
+      // 004 is recorded below, so migrate will not create this table.
+      // 028 adds columns to it.
+      await applyAccessRequests(client);
       await client.query('COMMIT');
     } catch (err) {
       try { await client.query('ROLLBACK'); } catch (rollbackErr) { /* already failing */ }
@@ -73,7 +77,7 @@ async function main() {
     );
 
     const applied = await migrate();
-    assert.deepStrictEqual(applied, ['005', '006', '007', '008', '009', '010', '011', '012', '013', '014', '015', '016', '017', '018', '019', '020', '021', '022', '023', '024', '025', '026', '027']);
+    assert.deepStrictEqual(applied, ['005', '006', '007', '008', '009', '010', '011', '012', '013', '014', '015', '016', '017', '018', '019', '020', '021', '022', '023', '024', '025', '026', '027', '028']);
 
     const column = await db.query(
       `SELECT data_type, is_nullable
