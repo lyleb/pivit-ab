@@ -53,10 +53,21 @@ function staticChecks() {
   else process.env.ACCESS_REQUESTS_ENABLED = previous;
 
   const dashboard = read('public/index.html');
-  assert.ok(dashboard.includes('id="invite-card"'));
+  assert.ok(dashboard.includes('id="invite-card" hidden'));
+  const codeLines = dashboard.split('\n').filter((line) => !line.trim().startsWith('//'));
+  assert.ok(codeLines.some((line) => line.includes('invite.hidden = true')));
+  assert.ok(!codeLines.some((line) => line.includes('invite.hidden = !')));
+  const chrome = dashboard.slice(
+    dashboard.indexOf('function applySessionChrome'),
+    dashboard.indexOf('async function loadViewAsAccounts')
+  );
+  assert.ok(!chrome.split('\n').some((line) => line.trim() === 'loadInvites();'));
+  assert.ok(!chrome.split('\n').some((line) => line.trim() === 'loadAccessRequests();'));
   assert.ok(dashboard.includes('id="access-requests-body"'));
   assert.ok(dashboard.includes('>Create invite code</button>'));
   assert.ok(dashboard.includes('data-access-invite'));
+  assert.ok(dashboard.includes("callApi('/api/invites'"));
+  assert.ok(dashboard.includes('/api/access-requests/'));
   assert.ok(dashboard.includes('<link rel="canonical" href="https://pivitlab.com/index.html">'));
   assert.ok(dashboard.includes('noindex, nofollow'));
   assert.ok(!dashboard.includes('ADMIN_API_KEY'));
@@ -282,7 +293,10 @@ async function dbChecks() {
     assert.strictEqual(mailed.tag, 'access-request');
     assert.strictEqual(mailed.from, '"pivitlab" <no-reply@pivitlab.com>');
     assert.ok(mailed.html.includes('Sam Taylor'));
-    assert.ok(mailed.html.includes('>Open the dashboard<'));
+    assert.ok(mailed.html.includes('>Open Team<'));
+    assert.ok(mailed.text.includes('Approve them onto a site from Team, as Edit or View:'));
+    assert.ok(mailed.text.includes('/index.html#team'));
+    assert.ok(!mailed.text.includes('Create an invite code'));
     assert.ok(mailed.text.includes('Sam Taylor'));
     assert.ok(mailed.text.includes('sam@example.co.uk'));
     assert.ok(mailed.text.includes('https://example.co.uk'));
@@ -297,6 +311,8 @@ async function dbChecks() {
     assert.strictEqual(loggedNotice.rows.length, 1);
     assert.strictEqual(loggedNotice.rows[0].title, 'New access request');
     assert.ok(loggedNotice.rows[0].body.includes('The email was not sent'));
+    assert.ok(loggedNotice.rows[0].body.includes('Approve them onto a site from Team.'));
+    assert.ok(!loggedNotice.rows[0].body.includes('Create an invite code'));
 
     process.env.ACCESS_REQUEST_EMAIL = 'lyle@example.com';
     const second = await request(server, 'POST', '/api/access-requests', {

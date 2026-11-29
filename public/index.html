@@ -1807,7 +1807,13 @@ function applySessionChrome() {
   const viewing = !!(me.view_as && me.view_as.id);
   const bar = document.getElementById('view-as-bar');
   const invite = document.getElementById('invite-card');
-  if (invite) invite.hidden = !(me.superadmin && !viewing);
+  // Invite codes stay off Home, including Create invite code on an access
+  // request. Those requests are approved onto a site from Team. An outstanding
+  // code still opens /signup.html and creates an agency. To show this card
+  // again for a platform admin who is not in a support view, set
+  // invite.hidden = !(me.superadmin && !viewing) and call loadInvites() and
+  // loadAccessRequests() in the superadmin branch below.
+  if (invite) invite.hidden = true;
   const ga4Admin = document.getElementById('ga4-admin-card');
   if (ga4Admin) ga4Admin.hidden = !(me.superadmin && !viewing);
   const select = document.getElementById('view-as-select');
@@ -1827,8 +1833,6 @@ function applySessionChrome() {
     if (go) go.hidden = false;
     if (stop) stop.hidden = true;
     loadViewAsAccounts();
-    loadInvites();
-    loadAccessRequests();
     loadGa4Admin();
   } else if (bar) {
     bar.hidden = true;

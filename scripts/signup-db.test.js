@@ -12,6 +12,9 @@ function read(name) {
 
 function pageChecks() {
   const signup = read('signup.html');
+  const login = read('login.html');
+  assert.ok(!login.includes('Create your agency'));
+  assert.ok(signup.includes('<h1>Create your agency</h1>'));
   const check = read('check-email.html');
   const interstitial = read('sign-in.html');
   const terms = fs.readFileSync(path.join(__dirname, '../public/terms.html'), 'utf8');

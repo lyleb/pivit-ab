@@ -6,8 +6,10 @@ const { publicServerError, PUBLIC_ERROR } = require('../src/public-error');
 const login = fs.readFileSync(path.join(__dirname, '../public/login.html'), 'utf8');
 assert.ok(login.includes('Forgot password?'));
 assert.ok(login.includes('Contact the person who gave you access'));
-assert.ok(login.includes('class="invite-action" href="/signup.html">Got an invite code from pivitlab?<br>Create your agency</a>'));
-assert.ok(login.indexOf('Email me a sign-in link') < login.indexOf('class="invite-action"'));
+assert.ok(!login.includes('Create your agency'));
+assert.ok(!login.includes('Got an invite code from pivitlab?'));
+assert.ok(!login.includes('invite-action'));
+assert.ok(!login.includes('/signup.html'));
 assert.ok(login.includes('Email me a sign-in link'));
 assert.ok(login.includes('Viewing results for a company? Viewer login →'));
 assert.ok(login.includes("mode === 'client' ? 'Viewer' : 'Sign in'"));
@@ -237,6 +239,7 @@ for (const phrase of [
   'gtag.js',
   'Show archived',
   'Join this agency',
+  'New people are given access to a site from Team, as Edit or View. Existing agencies still have an Owner and Members.',
   'Deleted user',
   'That sign-in isn\'t available.',
   'The address does not have to change.',
@@ -260,5 +263,9 @@ for (const phrase of [
   assert.ok(helpPage.includes(phrase), `help.html missing ${phrase}`);
   assert.ok(helpDoc.includes(phrase), `help.md missing ${phrase}`);
 }
+assert.ok(!helpPage.includes('find <strong>Invite codes</strong>'));
+assert.ok(!helpDoc.includes('find **Invite codes**'));
+assert.ok(!helpPage.includes('can make an invite code for a new agency'));
+assert.ok(!helpDoc.includes('can make an invite code for a new agency'));
 
 console.log('copy tests passed');

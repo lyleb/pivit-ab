@@ -5,9 +5,11 @@ Three kinds of people use pivitlab. The badge next to the logo tells you which o
 ## Who's who
 
 1. Look at the badge next to the pivitlab logo.
-2. **Platform admin** can see every agency. The badge says Platform admin. This person has the Users screen, can make an invite code for a new agency, and can open a read-only support view of another agency.
+2. **Platform admin** can see every agency. The badge says Platform admin. This person has the Users screen and can open a read-only support view of another agency.
 3. An **agency** is one company on pivitlab. People in it are an **Owner** or a **Member**. The badge says Owner or Member. An Owner can create, edit, delete, start, pause, conclude and archive tests, variants and goals, use the editor, change sites, switch Signals on or off, change Integrations for GA4 and dataLayer, clear or restore test traffic, and invite or change the team. A Member can read Home, Integrations, experiments, results including the funnel, Signals, the audit log and Help, and can preview variants. A Member cannot make those changes. The page says: You have view-only access. Ask an Owner to make changes. An Owner can also invite someone onto a site as Edit or View. That person is not an Owner or a Member. If they can edit a site, the badge says Edit. If they can only view, it says View.
 4. A **Viewer** is a read-only login for results. The badge says Viewer. A Viewer sees only the tests an Owner has assigned to them. They sign in with a username and password, not an email.
+
+New people are given access to a site from Team, as Edit or View. Existing agencies still have an Owner and Members.
 
 The names stored in the database stay as they are (`accounts`, `clients`, session role `client`). On screen the names are Platform admin, Agency, Owner, Member and Viewer.
 
@@ -59,15 +61,9 @@ Archive hides an agency. Delete removes it, and only after it is archived. A Mem
 
 ## Agency invites
 
-There are two invites. Do not mix them up.
+New people are given access to a site from Team, as Edit or View. Existing agencies still have an Owner and Members.
 
-A **new agency** starts from a code made by a Platform admin:
-
-1. On Home, find **Invite codes**.
-2. Add a note if you want, then choose **Create invite code**.
-3. Copy the code. It is shown once, works once, and lasts 14 days. **Revoke** stops it.
-4. Send the person to the sign-up page with that code. They enter a work email and a website.
-5. That creates a new agency. It does not add them to an agency that already exists.
+An outstanding invite code still opens the sign-up page and creates an agency. The code works once and lasts 14 days. Home does not list invite codes.
 
 A **colleague** joins an agency that already exists. An Owner does this from Team:
 
@@ -113,7 +109,7 @@ Platform admin, Owner and Member:
 4. The link opens a page where you press **Sign in**. A mail tool that only opens the link does not use it up. You can type the code instead.
 5. You land on the dashboard. The badge shows Platform admin, Owner or Member.
 
-A person creating a new agency uses the invite code first, then the same email. A colleague who was invited presses **Join this agency**, enters the 6-digit code emailed to them, and is signed in from that page.
+Someone with an outstanding invite code opens the sign-up page with that code, then uses the same email. That creates an agency. A colleague who was invited presses **Join this agency**, enters the 6-digit code emailed to them, and is signed in from that page.
 
 An Owner or a Member stays signed in for 30 days of use, and never more than 90 days from sign-in. A Platform admin session lasts 12 hours and is not extended when they come back.
 

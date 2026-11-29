@@ -35,8 +35,8 @@ function alertText(row) {
     `Email: ${row.email}`,
     `Website: https://${row.website}`,
     '',
-    'Create an invite code from the dashboard:',
-    appUrl('/index.html'),
+    'Approve them onto a site from Team, as Edit or View:',
+    appUrl('/index.html#team'),
     '',
     'pivitlab',
   ].join('\n');
@@ -105,7 +105,7 @@ async function storeAccessNotice(row) {
     return false;
   }
   const title = 'New access request';
-  const body = `${row.name} (${row.email}) asked for access for ${row.website}. The email was not sent. Create an invite code on the home page.`;
+  const body = `${row.name} (${row.email}) asked for access for ${row.website}. The email was not sent. Approve them onto a site from Team.`;
   await db.query(
     `INSERT INTO owner_notices (account_id, kind, title, body)
      VALUES ($1, 'access_request', $2, $3)`,
@@ -124,8 +124,8 @@ async function deliverAccessAlert(row) {
       subject: 'New pivitlab access request',
       text: alertText(row),
       tag: 'access-request',
-      buttonLabel: 'Open the dashboard',
-      href: appUrl('/index.html'),
+      buttonLabel: 'Open Team',
+      href: appUrl('/index.html#team'),
     });
     sent = !!(mailed && mailed.sent);
     if (!sent && mailed && mailed.error) console.error('[access] notification email was not sent');

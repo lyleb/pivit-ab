@@ -596,6 +596,24 @@ assert.strictEqual(ui.roleBadgeLabel({ membership: 'collaborator', site_grants: 
 assert.ok(dashboard.includes('UI.visibleNav'));
 assert.ok(dashboard.includes('id="team-access"'));
 assert.ok(!dashboard.includes('id="team-role"'));
+const accessSelect = dashboard.slice(
+  dashboard.indexOf('<select id="team-access">'),
+  dashboard.indexOf('</select>', dashboard.indexOf('<select id="team-access">'))
+);
+assert.ok(accessSelect.includes('>Edit</option>'));
+assert.ok(accessSelect.includes('>View</option>'));
+assert.ok(!accessSelect.includes('Owner'));
+assert.ok(!accessSelect.includes('Member'));
+const roleCell = dashboard.slice(dashboard.indexOf('function teamRoleCell'), dashboard.indexOf('function teamEditorHtml'));
+assert.ok(roleCell.includes('>Owner</option>'));
+assert.ok(roleCell.includes('>Member</option>'));
+assert.ok(dashboard.includes('<h2>This agency</h2>'));
+const usersType = dashboard.slice(
+  dashboard.indexOf('<select id="users-type">'),
+  dashboard.indexOf('</select>', dashboard.indexOf('<select id="users-type">'))
+);
+assert.ok(usersType.includes('>Owner</option>'));
+assert.ok(usersType.includes('>Member</option>'));
 assert.ok(dashboard.includes('id="sites-signals-help"'));
 assert.ok(dashboard.includes('UI.SIGNALS_HELP'));
 assert.ok(!dashboard.includes('Pivitlab'));

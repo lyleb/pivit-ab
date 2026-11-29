@@ -51,10 +51,11 @@
   <h2 id="who">Who's who</h2>
   <ol>
     <li>Look at the badge next to the pivitlab logo.</li>
-    <li><strong>Platform admin</strong> can see every agency. The badge says Platform admin. This person has the Users screen, can make an invite code for a new agency, and can open a read-only support view of another agency.</li>
+    <li><strong>Platform admin</strong> can see every agency. The badge says Platform admin. This person has the Users screen and can open a read-only support view of another agency.</li>
     <li>An <strong>agency</strong> is one company on pivitlab. People in it are an <strong>Owner</strong> or a <strong>Member</strong>. The badge says Owner or Member. An Owner can create, edit, delete, start, pause, conclude and archive tests, variants and goals, use the editor, change sites, switch Signals on or off, change Integrations for GA4 and dataLayer, clear or restore test traffic, and invite or change the team. A Member can read Home, Integrations, experiments, results including the funnel, Signals, the audit log and Help, and can preview variants. A Member cannot make those changes. The page says: You have view-only access. Ask an Owner to make changes. An Owner can also invite someone onto a site as Edit or View. That person is not an Owner or a Member. If they can edit a site, the badge says Edit. If they can only view, it says View.</li>
     <li>A <strong>Viewer</strong> is a read-only login for results. The badge says Viewer. A Viewer sees only the tests an Owner has assigned to them. They sign in with a username and password, not an email.</li>
   </ol>
+  <p>New people are given access to a site from Team, as Edit or View. Existing agencies still have an Owner and Members.</p>
   <p class="hint">The names stored in the database stay as they are (accounts, clients, session role client). On screen the names are Platform admin, Agency, Owner, Member and Viewer.</p>
 
   <h2 id="your-first-test">Your first test</h2>
@@ -101,15 +102,8 @@
   </ol>
 
   <h2 id="invites">Agency invites</h2>
-  <p>There are two invites. Do not mix them up.</p>
-  <p>A <strong>new agency</strong> starts from a code made by a Platform admin:</p>
-  <ol>
-    <li>On Home, find <strong>Invite codes</strong>.</li>
-    <li>Add a note if you want, then choose <strong>Create invite code</strong>.</li>
-    <li>Copy the code. It is shown once, works once, and lasts 14 days. <strong>Revoke</strong> stops it.</li>
-    <li>Send the person to the sign-up page with that code. They enter a work email and a website.</li>
-    <li>That creates a new agency. It does not add them to an agency that already exists.</li>
-  </ol>
+  <p>New people are given access to a site from Team, as Edit or View. Existing agencies still have an Owner and Members.</p>
+  <p>An outstanding invite code still opens the sign-up page and creates an agency. The code works once and lasts 14 days. Home does not list invite codes.</p>
   <p>A <strong>colleague</strong> joins an agency that already exists. An Owner does this from Team:</p>
   <ol>
     <li>Open <strong>Team</strong> under Profile.</li>
@@ -149,7 +143,7 @@
     <li>The link opens a page where you press <strong>Sign in</strong>. A mail tool that only opens the link does not use it up. You can type the code instead.</li>
     <li>You land on the dashboard. The badge shows Platform admin, Owner or Member.</li>
   </ol>
-  <p>A person creating a new agency uses the invite code first, then the same email. A colleague who was invited presses <strong>Join this agency</strong>, enters the 6-digit code emailed to them, and is signed in from that page.</p>
+  <p>Someone with an outstanding invite code opens the sign-up page with that code, then uses the same email. That creates an agency. A colleague who was invited presses <strong>Join this agency</strong>, enters the 6-digit code emailed to them, and is signed in from that page.</p>
   <p>An Owner or a Member stays signed in for 30 days of use, and never more than 90 days from sign-in. A Platform admin session lasts 12 hours and is not extended when they come back.</p>
   <p>A Viewer:</p>
   <ol>
