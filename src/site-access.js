@@ -1,5 +1,6 @@
 // Who can do what on one site, once the grants are loaded.
-// Routes do not call this yet. Owner and Member checks stay where they are.
+// Owner, Member, platform admin, support view and the client Viewer login
+// keep today's checks. This gate runs only for a collaborator.
 //
 // After resolveSessionAccount:
 //   an Owner, and a platform admin who is not in a support view, is owner
@@ -9,15 +10,21 @@
 //   a collaborator is editor or viewer only on a granted site, and none
 //   everywhere else. An experiment with no site is none for a collaborator
 //
-// A Member is a viewer here, including for team, users and the audit log.
-// The screens still use today's checks. Edit may start and pause a test on
-// a granted site. Conclude, archive and delete stay with an Owner, as do
-// site create and delete, domains, integrations, the Signals switch, team,
-// users and the audit log. Paid plan and agencies stay with a platform admin.
-// The separate Viewer login (a client session) is not a site grant.
+// Edit may start and pause a test on a granted site. Conclude, archive and
+// delete stay with an Owner, as do site create and delete, domains,
+// integrations, the Signals switch, clear test traffic, team, users, viewers,
+// the audit log and invites. Paid plan and agencies stay with a platform admin.
+// none is a 404, the same answer as another account's id. A viewer write is
+// the existing view-only message. The separate Viewer login is not a site grant.
+
+const { VIEW_ONLY_MESSAGE } = require('./membership-access');
 
 const db = require('./db');
 const { resolveSessionAccount } = require('./tenant');
+
+const OWNER_ONLY_MESSAGE = 'Only an Owner can do that.';
+const EXPERIMENT_MISSING = 'no experiment found with that id';
+const SITE_MISSING = 'no site found with that id';
 
 const ACTIONS = Object.freeze({
   start: 'start',
@@ -191,12 +198,105 @@ async function can(account, action, ref) {
   return allows(account, await siteRole(account, ref), action);
 }
 
+// A platform admin keeps the access they already have, including when the
+// membership row says collaborator. A support view is not a collaborator.
+function isCollaborator(account) {
+  return !!(
+    account
+    && account.role === 'collaborator'
+    && account.superadmin !== true
+    && account.viewAs !== true
+  );
+}
+
+// null means every site in the agency. An array, possibly empty, is the
+// collaborator's granted sites. An experiment with no site is not in it.
+function siteLimit(account) {
+  if (!isCollaborator(account)) return null;
+  const ids = [];
+  const grants = Array.isArray(account.siteGrants) ? account.siteGrants : [];
+  for (const grant of grants) {
+    if (!grant || !grant.siteId) continue;
+    if (!ids.some((id) => sameId(id, grant.siteId))) ids.push(grant.siteId);
+  }
+  return ids;
+}
+
+// null when this person is not a collaborator. Otherwise the site role,
+// which is none when the experiment has no site.
+function collaboratorRole(account, siteId) {
+  if (!isCollaborator(account)) return null;
+  return roleFor(account, siteId);
+}
+
+function actionForStatus(status) {
+  if (status === 'running') return ACTIONS.start;
+  if (status === 'paused') return ACTIONS.pause;
+  if (status === 'archived') return ACTIONS.archive;
+  return ACTIONS.editTest;
+}
+
+function sendDenial(res, status, error) {
+  res.status(status).json({ error });
+  return true;
+}
+
+// Team, users, audit, agencies, invites, viewers and paid plan. A collaborator
+// gets the same 404 as a missing record. Everyone else falls through.
+function denyCollaboratorAccount(req, res) {
+  if (!isCollaborator(req && req.account)) return false;
+  return sendDenial(res, 404, 'not found');
+}
+
+// The experiment is already known to belong to this agency. none is 404.
+// A viewer write uses the view-only message. An editor who cannot do this
+// action is told it belongs to an Owner.
+function denyCollaboratorExperiment(req, res, experiment, action) {
+  const role = collaboratorRole(req && req.account, experiment && experiment.site_id);
+  if (role == null) return false;
+  if (role === 'none') return sendDenial(res, 404, EXPERIMENT_MISSING);
+  if (allows(req.account, role, action)) return false;
+  if (role === 'viewer') return sendDenial(res, 403, VIEW_ONLY_MESSAGE);
+  return sendDenial(res, 403, OWNER_ONLY_MESSAGE);
+}
+
+// Conclude, archive, delete, integrations, domains, clear test traffic, and
+// assigning a viewer. The experiment is visible, but the action is not.
+function denyCollaboratorOwnerOnly(req, res, experiment) {
+  const role = collaboratorRole(req && req.account, experiment && experiment.site_id);
+  if (role == null) return false;
+  if (role === 'none') return sendDenial(res, 404, EXPERIMENT_MISSING);
+  if (role === 'viewer') return sendDenial(res, 403, VIEW_ONLY_MESSAGE);
+  return sendDenial(res, 403, OWNER_ONLY_MESSAGE);
+}
+
+// The site is already known to belong to this agency.
+function denyCollaboratorSite(req, res, siteId, action) {
+  const role = collaboratorRole(req && req.account, siteId);
+  if (role == null) return false;
+  if (role === 'none') return sendDenial(res, 404, SITE_MISSING);
+  if (allows(req.account, role, action)) return false;
+  if (role === 'viewer') return sendDenial(res, 403, VIEW_ONLY_MESSAGE);
+  return sendDenial(res, 403, OWNER_ONLY_MESSAGE);
+}
+
 module.exports = {
   ACTIONS,
+  OWNER_ONLY_MESSAGE,
+  EXPERIMENT_MISSING,
+  SITE_MISSING,
   roleFor,
   allows,
   loadSiteGrants,
   attachSiteAccess,
   siteRole,
   can,
+  isCollaborator,
+  siteLimit,
+  collaboratorRole,
+  actionForStatus,
+  denyCollaboratorAccount,
+  denyCollaboratorExperiment,
+  denyCollaboratorOwnerOnly,
+  denyCollaboratorSite,
 };

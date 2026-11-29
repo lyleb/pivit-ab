@@ -7,18 +7,26 @@ const { requireAuth } = require('../middleware/auth');
 const { publicServerError } = require('../public-error');
 const { isUuid } = require('../site-domain');
 const { checkClickSelector } = require('../selector-check');
+const { ACTIONS, siteLimit, denyCollaboratorExperiment } = require('../site-access');
 
 const router = express.Router();
 
-async function hostsForAccount(accountId, experimentId) {
+async function hostsForAccount(accountId, experimentId, siteIds) {
+  const limited = Array.isArray(siteIds);
   const sites = await db.query(
-    `SELECT domains FROM sites WHERE account_id = $1`,
-    [accountId]
+    limited
+      ? `SELECT domains FROM sites WHERE account_id = $1 AND id = ANY($2::uuid[])`
+      : `SELECT domains FROM sites WHERE account_id = $1`,
+    limited ? [accountId, siteIds] : [accountId]
   );
   const experiments = await db.query(
-    `SELECT allowed_hosts FROM experiments
-     WHERE account_id = $1 AND ($2::uuid IS NULL OR id = $2)`,
-    [accountId, experimentId || null]
+    limited
+      ? `SELECT allowed_hosts FROM experiments
+         WHERE account_id = $1 AND ($2::uuid IS NULL OR id = $2)
+           AND site_id = ANY($3::uuid[])`
+      : `SELECT allowed_hosts FROM experiments
+         WHERE account_id = $1 AND ($2::uuid IS NULL OR id = $2)`,
+    limited ? [accountId, experimentId || null, siteIds] : [accountId, experimentId || null]
   );
   const hosts = [];
   sites.rows.forEach((row) => {
@@ -39,12 +47,13 @@ router.post('/', requireAuth(['owner']), async (req, res) => {
     }
     if (experimentId) {
       const owned = await db.query(
-        `SELECT id FROM experiments WHERE id = $1 AND account_id = $2`,
+        `SELECT id, site_id FROM experiments WHERE id = $1 AND account_id = $2`,
         [experimentId, req.account.id]
       );
       if (!owned.rows[0]) return res.status(404).json({ error: 'no experiment found with that id' });
+      if (denyCollaboratorExperiment(req, res, owned.rows[0], ACTIONS.preview)) return;
     }
-    const allowedHosts = await hostsForAccount(req.account.id, experimentId);
+    const allowedHosts = await hostsForAccount(req.account.id, experimentId, siteLimit(req.account));
     const result = await checkClickSelector({
       pageUrl: body.page_url,
       selector: body.selector,

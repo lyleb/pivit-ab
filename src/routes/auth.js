@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../db');
 const { publicServerError } = require('../public-error');
 const { snippetSiteKey, resolveSessionAccount, legacyAccount } = require('../tenant');
+const { loadSiteGrants } = require('../site-access');
 const { timingSafeStringEqual } = require('../timing');
 const { loginLocked, loginFailure, loginSuccess, tooMany } = require('../rate-limit');
 const { recordAudit, endUserSessions, endClientSessions } = require('../audit');
@@ -450,6 +451,11 @@ router.get('/me', async (req, res) => {
         body.emergency = req.session.emergency === true;
         body.view_as = account.viewAs ? { id: account.id, name: account.name } : null;
         body.snippet_site_key = await snippetSiteKey(account.id);
+        await loadSiteGrants(account);
+        body.site_grants = (account.siteGrants || []).map((grant) => ({
+          site_id: grant.siteId,
+          role: grant.role,
+        }));
         if (account.userId) {
           const user = await db.query(
             `SELECT u.email, m.role

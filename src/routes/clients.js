@@ -7,9 +7,14 @@ const { publicServerError } = require('../public-error');
 const { parseAccessBody, setViewerAccess } = require('../person-state');
 const { assertAgencyOwner, recordViewerAudit } = require('../team');
 const { refuseViewOnly } = require('../membership-access');
+const { denyCollaboratorAccount } = require('../site-access');
 const router = express.Router();
 
 router.use(requireAuth(['owner'])); // dashboard session. Membership Owner is checked on changes.
+router.use((req, res, next) => {
+  if (denyCollaboratorAccount(req, res)) return;
+  next();
+});
 
 async function ownerOr404(req, res) {
   const actor = await assertAgencyOwner(req.account.id, req.account.userId);

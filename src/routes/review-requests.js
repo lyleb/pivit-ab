@@ -2,10 +2,15 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { refuseViewOnly } = require('../membership-access');
+const { denyCollaboratorAccount } = require('../site-access');
 const { listOpenReviews, decideReview } = require('../review-request');
 
 const router = express.Router();
 router.use(requireAuth(['owner']));
+router.use((req, res, next) => {
+  if (denyCollaboratorAccount(req, res)) return;
+  next();
+});
 
 // GET /api/review-requests — open client requests for this account.
 router.get('/', async (req, res) => {

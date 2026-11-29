@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { windowStartDay, summariseHostHits, rowOverlapsExclusion } = require('../host-hits');
+const { siteLimit } = require('../site-access');
 const router = express.Router();
 
 router.use(requireAuth(['owner']));
@@ -34,7 +35,32 @@ router.get('/', async (req, res) => {
       ended_at: row.ended_at,
       note: row.note,
     }));
-    const normalised = rows.map((row) => ({
+    const limited = siteLimit(req.account);
+    let visible = rows;
+    if (limited) {
+      const sites = await db.query(
+        `SELECT domains FROM sites WHERE account_id = $1 AND id = ANY($2::uuid[])`,
+        [req.account.id, limited]
+      );
+      const hosts = new Set();
+      sites.rows.forEach((site) => {
+        (site.domains || []).forEach((domain) => {
+          const host = String(domain || '').trim().toLowerCase();
+          if (host) hosts.add(host);
+        });
+      });
+      visible = rows.filter((row) => {
+        const origin = String(row.referrer_origin || '').trim();
+        if (!origin) return false;
+        try {
+          const hostname = new URL(origin.includes('://') ? origin : `https://${origin}`).hostname.toLowerCase();
+          return hosts.has(hostname);
+        } catch (err) {
+          return false;
+        }
+      });
+    }
+    const normalised = visible.map((row) => ({
       day: row.day,
       host: row.host,
       referrer_origin: row.referrer_origin,

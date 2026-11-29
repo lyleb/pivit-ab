@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { isUuid } = require('../site-domain');
+const { ACTIONS, siteLimit, denyCollaboratorSite } = require('../site-access');
 const router = express.Router();
 
 router.use(requireAuth(['owner'])); // admin-only — this is a dashboard convenience, not used by the snippet
@@ -67,15 +68,22 @@ router.get('/popular', async (req, res) => {
         [requested, accountId]
       );
       if (!owned.rows[0]) return res.status(404).json({ error: 'no site found with that id' });
+      if (denyCollaboratorSite(req, res, requested, ACTIONS.results)) return;
     }
     const counted = await db.query(
       `SELECT COUNT(*)::int AS n FROM sites WHERE account_id = $1`,
       [accountId]
     );
+    const limited = siteLimit(req.account);
     if (counted.rows[0].n > 1) {
       if (!requested) return res.json({ goals: [], site_choice_required: true });
       const goals = await popularForSite(accountId, requested, limit);
       return res.json({ goals, site_choice_required: false });
+    }
+    if (limited) {
+      const only = await db.query(`SELECT id FROM sites WHERE account_id = $1`, [accountId]);
+      const visible = only.rows[0] && limited.some((id) => String(id).toLowerCase() === String(only.rows[0].id).toLowerCase());
+      if (!visible) return res.json({ goals: [] });
     }
     const { rows } = await db.query(
       `SELECT type, value, label, usage_count FROM goal_templates

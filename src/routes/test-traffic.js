@@ -3,6 +3,12 @@ const { assertAgencyOwner } = require('../team');
 const { ownedExperiment } = require('../tenant');
 const { refuseViewOnly } = require('../membership-access');
 const {
+  ACTIONS,
+  isCollaborator,
+  denyCollaboratorExperiment,
+  denyCollaboratorOwnerOnly,
+} = require('../site-access');
+const {
   parseCriteria,
   parseDirection,
   isConfirmed,
@@ -29,9 +35,22 @@ async function ownedThenWriter(req, res) {
   const row = await ownedExperiment(req.account.id, req.params.id);
   if (!row) {
     res.status(404).json({ error: 'no experiment found with that id' });
+    return null;
+  }
+  if (refuseViewOnly(req, res)) return null;
+  return row;
+}
+
+// Preview and the audit list are reads. Another site is missing before the
+// count runs, so a collaborator does not learn that the test exists.
+async function visibleRead(req, res) {
+  if (!isCollaborator(req.account)) return true;
+  const row = await ownedExperiment(req.account.id, req.params.id);
+  if (!row) {
+    res.status(404).json({ error: 'no experiment found with that id' });
     return false;
   }
-  if (refuseViewOnly(req, res)) return false;
+  if (denyCollaboratorExperiment(req, res, row, ACTIONS.results)) return false;
   return true;
 }
 
@@ -56,6 +75,7 @@ router.post('/preview', async (req, res) => {
   const direction = parseDirection(req.body && req.body.direction);
   if (!direction) return res.status(400).json({ error: 'direction must be remove or restore' });
   try {
+    if (!(await visibleRead(req, res))) return;
     sendResult(res, await previewTestTraffic(req.params.id, criteria, direction, undefined, req.account.id));
   } catch (err) {
     console.error(err);
@@ -75,7 +95,9 @@ router.post('/remove', async (req, res) => {
     return res.status(400).json({ error: 'Use clear test traffic for every pivit_qa, is_test and v_pt visitor.' });
   }
   try {
-    if (!(await ownedThenWriter(req, res))) return;
+    const owned = await ownedThenWriter(req, res);
+    if (!owned) return;
+    if (denyCollaboratorExperiment(req, res, owned, ACTIONS.editTest)) return;
     sendResult(res, await applyTestTraffic({
       experimentId: req.params.id,
       criteria,
@@ -99,7 +121,11 @@ router.post('/restore', async (req, res) => {
   const criteria = parseCriteria(req.body);
   if (!criteria.ok) return res.status(400).json({ error: criteria.error });
   try {
-    if (!(await ownedThenWriter(req, res))) return;
+    const owned = await ownedThenWriter(req, res);
+    if (!owned) return;
+    if (criteria.mode === 'all') {
+      if (denyCollaboratorOwnerOnly(req, res, owned)) return;
+    } else if (denyCollaboratorExperiment(req, res, owned, ACTIONS.editTest)) return;
     let actorName = 'owner';
     let userId = null;
     if (criteria.mode === 'all') {
@@ -131,7 +157,9 @@ router.post('/clear', async (req, res) => {
     return res.status(400).json({ error: 'Confirm clearing test traffic before it is applied.' });
   }
   try {
-    if (!(await ownedThenWriter(req, res))) return;
+    const owned = await ownedThenWriter(req, res);
+    if (!owned) return;
+    if (denyCollaboratorOwnerOnly(req, res, owned)) return;
     const actor = await clearActor(req.account);
     if (!actor.ok) return res.status(actor.status || 404).json({ error: actor.error || 'not found' });
     sendResult(res, await applyTestTraffic({
@@ -152,6 +180,7 @@ router.post('/clear', async (req, res) => {
 // GET /api/experiments/:id/test-traffic/audit
 router.get('/audit', async (req, res) => {
   try {
+    if (!(await visibleRead(req, res))) return;
     sendResult(res, await listTestTrafficAudit(req.params.id, undefined, req.account.id));
   } catch (err) {
     console.error(err);

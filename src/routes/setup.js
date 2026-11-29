@@ -2,6 +2,12 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { refuseViewOnly } = require('../membership-access');
+const {
+  ACTIONS,
+  siteLimit,
+  denyCollaboratorAccount,
+  denyCollaboratorSite,
+} = require('../site-access');
 const { publicServerError } = require('../public-error');
 const { markDomainConflict } = require('../auth-flow');
 const { newSiteKey } = require('../db/tenancy');
@@ -72,7 +78,17 @@ async function presentSite(accountId, row) {
   return sitePayload(row, paid, accountSignals);
 }
 
-async function accountSites(accountId) {
+async function accountSites(accountId, onlyIds) {
+  if (Array.isArray(onlyIds)) {
+    const { rows } = await db.query(
+      `SELECT ${SITE_COLUMNS}
+       FROM sites
+       WHERE account_id = $1 AND id = ANY($2::uuid[])
+       ORDER BY created_at, id`,
+      [accountId, onlyIds]
+    );
+    return rows;
+  }
   const { rows } = await db.query(
     `SELECT ${SITE_COLUMNS}
      FROM sites
@@ -91,11 +107,13 @@ async function rememberedSiteId(accountId) {
   return rows[0] ? rows[0].active_site_id : null;
 }
 
-async function checklistFacts(accountId, siteId) {
+async function checklistFacts(accountId, siteId, onlyIds) {
+  const limited = Array.isArray(onlyIds);
+  const experimentFilter = limited ? ' AND site_id = ANY($3::uuid[])' : '';
   const { rows } = await db.query(
     `SELECT
        (SELECT checklist_dismissed_at IS NOT NULL FROM accounts WHERE id = $1) AS dismissed,
-       (SELECT COUNT(*)::int FROM experiments WHERE account_id = $1 AND test_type <> 'demo') AS experiments,
+       (SELECT COUNT(*)::int FROM experiments WHERE account_id = $1 AND test_type <> 'demo'${experimentFilter}) AS experiments,
        EXISTS (
          SELECT 1 FROM sites
          WHERE account_id = $1 AND id = $2 AND qa_seen_at IS NOT NULL
@@ -110,19 +128,20 @@ async function checklistFacts(accountId, siteId) {
          WHERE account_id = $1
            AND test_type <> 'demo'
            AND (started_at IS NOT NULL OR status IN ('running', 'paused'))
+           ${experimentFilter}
        ) AS started`,
-    [accountId, siteId]
+    limited ? [accountId, siteId, onlyIds] : [accountId, siteId]
   );
   return rows[0] || {};
 }
 
-async function setupPayload(accountId) {
-  const sites = await accountSites(accountId);
+async function setupPayload(accountId, onlyIds) {
+  const sites = await accountSites(accountId, onlyIds);
   const paid = await accountPaidPlan(db, accountId);
   const accountSignals = await accountSignalsOn(accountId);
   const activeId = await rememberedSiteId(accountId);
   const site = chosenSite(sites, activeId);
-  const facts = await checklistFacts(accountId, site ? site.id : null);
+  const facts = await checklistFacts(accountId, site ? site.id : null, onlyIds);
   const experiments = Number(facts.experiments) || 0;
   return {
     needs_setup: experiments === 0,
@@ -147,7 +166,7 @@ function websiteHost(body) {
 
 setupRouter.get('/', requireAuth(['owner']), async (req, res) => {
   try {
-    res.json(await setupPayload(req.account.id));
+    res.json(await setupPayload(req.account.id, siteLimit(req.account)));
   } catch (err) {
     res.status(500).json(publicServerError(err));
   }
@@ -155,6 +174,7 @@ setupRouter.get('/', requireAuth(['owner']), async (req, res) => {
 
 setupRouter.post('/dismiss', requireAuth(['owner']), async (req, res) => {
   try {
+    if (denyCollaboratorAccount(req, res)) return;
     if (refuseViewOnly(req, res)) return;
     await db.query(
       `UPDATE accounts
@@ -170,6 +190,7 @@ setupRouter.post('/dismiss', requireAuth(['owner']), async (req, res) => {
 
 setupRouter.post('/site', requireAuth(['owner']), async (req, res) => {
   try {
+    if (denyCollaboratorAccount(req, res)) return;
     const siteId = req.body && req.body.site_id;
     if (!isUuid(siteId)) return res.status(404).json({ error: 'no site found with that id' });
     const owned = await db.query(
@@ -199,7 +220,7 @@ async function loadOwnedSite(accountId, siteId) {
 
 sitesRouter.get('/', requireAuth(['owner']), async (req, res) => {
   try {
-    const sites = await accountSites(req.account.id);
+    const sites = await accountSites(req.account.id, siteLimit(req.account));
     const paid = await accountPaidPlan(db, req.account.id);
     const accountSignals = await accountSignalsOn(req.account.id);
     res.json({ sites: sites.map((row) => sitePayload(row, paid, accountSignals)) });
@@ -210,6 +231,7 @@ sitesRouter.get('/', requireAuth(['owner']), async (req, res) => {
 
 sitesRouter.post('/', requireAuth(['owner']), async (req, res) => {
   try {
+    if (denyCollaboratorAccount(req, res)) return;
     if (refuseViewOnly(req, res)) return;
     const host = websiteHost(req.body);
     if (!host) return res.status(400).json({ error: 'Enter your website, such as example.co.uk.' });
@@ -252,6 +274,7 @@ sitesRouter.patch('/:id', requireAuth(['owner']), async (req, res) => {
     const existing = await loadOwnedSite(req.account.id, req.params.id);
     if (!existing) return res.status(404).json({ error: 'no site found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorSite(req, res, existing.id, ACTIONS.domains)) return;
     const body = req.body || {};
     const hasWebsite = Object.prototype.hasOwnProperty.call(body, 'website')
       || Object.prototype.hasOwnProperty.call(body, 'domain');
@@ -338,6 +361,7 @@ sitesRouter.delete('/:id', requireAuth(['owner']), async (req, res) => {
     const existing = await loadOwnedSite(req.account.id, req.params.id);
     if (!existing) return res.status(404).json({ error: 'no site found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorSite(req, res, existing.id, ACTIONS.deleteSite)) return;
     if (!req.body || req.body.confirm !== true) {
       return res.status(400).json({ error: SITE_REMOVE_NEEDS_CONFIRM });
     }
@@ -416,6 +440,7 @@ sitesRouter.get('/:id/ga4/container.json', requireAuth(['owner']), async (req, r
   try {
     const existing = await loadOwnedSite(req.account.id, req.params.id);
     if (!existing) return res.status(404).json({ error: 'no site found with that id' });
+    if (denyCollaboratorSite(req, res, existing.id, ACTIONS.integrations)) return;
     const body = buildGtmContainer(existing.ga4_measurement_id);
     res.set('Cache-Control', 'no-store');
     res.set('Content-Type', 'application/json; charset=utf-8');
@@ -431,6 +456,7 @@ sitesRouter.patch('/:id/datalayer', requireAuth(['owner']), async (req, res) => 
     const existing = await loadOwnedSite(req.account.id, req.params.id);
     if (!existing) return res.status(404).json({ error: 'no site found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorSite(req, res, existing.id, ACTIONS.integrations)) return;
     const parsed = parseDatalayerEventsUpdate(req.body);
     if (!parsed.ok) return res.status(parsed.status).json({ error: parsed.error });
     const updated = await db.query(
@@ -467,6 +493,7 @@ sitesRouter.patch('/:id/ga4', requireAuth(['owner']), async (req, res) => {
     const existing = await loadOwnedSite(req.account.id, req.params.id);
     if (!existing) return res.status(404).json({ error: 'no site found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorSite(req, res, existing.id, ACTIONS.integrations)) return;
     const paid = await accountPaidPlan(db, req.account.id);
     const parsed = parseGa4Update(req.body, existing, paid);
     if (!parsed.ok) return res.status(parsed.status).json({ error: parsed.error });
@@ -511,6 +538,7 @@ sitesRouter.get('/:id/signals', requireAuth(['owner']), async (req, res) => {
     if (!days) return res.status(400).json({ error: 'Choose the last 7 days or the last 30 days.' });
     const existing = await loadOwnedSite(req.account.id, req.params.id);
     if (!existing) return res.status(404).json({ error: 'no site found with that id' });
+    if (denyCollaboratorSite(req, res, existing.id, ACTIONS.signals)) return;
     const accountOn = await accountSignalsOn(req.account.id);
     const enabled = existing.signals_enabled === true;
     const report = await signalsOverview(db, {
@@ -538,6 +566,7 @@ sitesRouter.patch('/:id/signals', requireAuth(['owner']), async (req, res) => {
     const existing = await loadOwnedSite(req.account.id, req.params.id);
     if (!existing) return res.status(404).json({ error: 'no site found with that id' });
     if (refuseViewOnly(req, res)) return;
+    if (denyCollaboratorSite(req, res, existing.id, ACTIONS.signalsSwitch)) return;
     const parsed = parseSignalsEnabled(req.body);
     if (!parsed.ok) return res.status(parsed.status).json({ error: parsed.error });
     const updated = await db.query(

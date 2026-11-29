@@ -419,14 +419,23 @@ async function approveConclusion({ clientId, accountId, experimentId, ip }) {
   };
 }
 
-async function listNotices(accountId) {
+async function listNotices(accountId, siteIds) {
+  const limited = Array.isArray(siteIds);
   const { rows } = await db.query(
-    `SELECT id, kind, title, body, experiment_id, created_at
-     FROM owner_notices
-     WHERE account_id = $1 AND read_at IS NULL
-     ORDER BY created_at DESC
-     LIMIT 20`,
-    [accountId]
+    limited
+      ? `SELECT n.id, n.kind, n.title, n.body, n.experiment_id, n.created_at
+         FROM owner_notices n
+         JOIN experiments e ON e.id = n.experiment_id AND e.account_id = n.account_id
+         WHERE n.account_id = $1 AND n.read_at IS NULL
+           AND e.site_id = ANY($2::uuid[])
+         ORDER BY n.created_at DESC
+         LIMIT 20`
+      : `SELECT id, kind, title, body, experiment_id, created_at
+         FROM owner_notices
+         WHERE account_id = $1 AND read_at IS NULL
+         ORDER BY created_at DESC
+         LIMIT 20`,
+    limited ? [accountId, siteIds] : [accountId]
   );
   return rows.map((row) => ({
     id: row.id,

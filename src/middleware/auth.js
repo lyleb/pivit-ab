@@ -1,5 +1,6 @@
 const { resolveSessionAccount, sessionActor } = require('../tenant');
 const { refuseClosedSession } = require('../person-state');
+const { loadSiteGrants } = require('../site-access');
 
 const SAFE = new Set(['GET', 'HEAD']);
 
@@ -17,6 +18,7 @@ function requireAuth(allowedRoles) {
       if (await refuseClosedSession(req, res)) return;
       const account = await resolveSessionAccount(req);
       if (!account) return res.status(401).json({ error: 'not authenticated' });
+      await loadSiteGrants(account);
       req.account = account;
       if (account.readOnly && !SAFE.has(req.method)) {
         return res.status(403).json({ error: 'View as is read-only.' });
