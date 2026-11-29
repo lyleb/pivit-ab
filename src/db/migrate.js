@@ -33,6 +33,7 @@ const { applyExperimentIntegrations } = require('./experiment-integrations');
 const { applyContentRevision } = require('./content-revision');
 const { applyAccountArchive } = require('./account-archive');
 const { applySignals } = require('./signals');
+const { applySiteAccess } = require('./site-access');
 
 const LOCK_KEY = 814021;
 
@@ -111,6 +112,9 @@ const VERSIONS = [
   // Signals page views, the daily roll-up, and the per-site switches.
   // Both switches default off. Stays out of schema.sql.
   { version: '027', name: 'signals', run: applySignals },
+  // Collaborator memberships, per-site grants and site invites.
+  // Nothing is backfilled. Stays out of schema.sql.
+  { version: '028', name: 'site-access', run: applySiteAccess },
 ];
 
 async function ensureMigrationsTable(queryable) {
