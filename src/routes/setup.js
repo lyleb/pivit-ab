@@ -11,6 +11,7 @@ const { parseDatalayerEventsUpdate } = require('../datalayer-events');
 const { buildGtmContainer } = require('../ga4-container');
 const { installCheckPayload } = require('../site-verify');
 const { checklistFromFacts } = require('../checklist');
+const { parseSignalsDays, parseSignalsEnabled, signalsOverview } = require('../signals-report');
 const {
   DOMAIN_IN_USE_WARNING,
   normaliseSiteDomain,
@@ -28,9 +29,15 @@ const setupRouter = express.Router();
 const sitesRouter = express.Router();
 const sql = (text, params) => db.query(text, params);
 
-const SITE_COLUMNS = `id, name, domains, public_key, verified_at, conflict, install_note, install_note_host, qa_seen_at, ga4_measurement_id, ga4_enabled, datalayer_events`;
+const SITE_COLUMNS = `id, name, domains, public_key, verified_at, conflict, install_note, install_note_host, qa_seen_at, ga4_measurement_id, ga4_enabled, datalayer_events, signals_enabled, signals_sample_rate::float8 AS signals_sample_rate`;
 
-function sitePayload(row, paidPlan) {
+function sampleRateOf(value) {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n) || !(n > 0) || n > 1) return 1;
+  return n;
+}
+
+function sitePayload(row, paidPlan, accountSignals) {
   if (!row) return null;
   return {
     id: row.id,
@@ -45,7 +52,24 @@ function sitePayload(row, paidPlan) {
     ga4_enabled: row.ga4_enabled === true,
     ga4_available: paidPlan === true,
     datalayer_events: row.datalayer_events === true,
+    signals_enabled: row.signals_enabled === true,
+    signals_sample_rate: sampleRateOf(row.signals_sample_rate),
+    signals_account_enabled: accountSignals === true,
   };
+}
+
+async function accountSignalsOn(accountId) {
+  const { rows } = await db.query(
+    `SELECT signals_enabled FROM accounts WHERE id = $1`,
+    [accountId]
+  );
+  return !!(rows[0] && rows[0].signals_enabled === true);
+}
+
+async function presentSite(accountId, row) {
+  const paid = await accountPaidPlan(db, accountId);
+  const accountSignals = await accountSignalsOn(accountId);
+  return sitePayload(row, paid, accountSignals);
 }
 
 async function accountSites(accountId) {
@@ -95,6 +119,7 @@ async function checklistFacts(accountId, siteId) {
 async function setupPayload(accountId) {
   const sites = await accountSites(accountId);
   const paid = await accountPaidPlan(db, accountId);
+  const accountSignals = await accountSignalsOn(accountId);
   const activeId = await rememberedSiteId(accountId);
   const site = chosenSite(sites, activeId);
   const facts = await checklistFacts(accountId, site ? site.id : null);
@@ -110,8 +135,8 @@ async function setupPayload(accountId) {
       started: facts.started === true,
       dismissed: facts.dismissed === true,
     }),
-    sites: sites.map((row) => sitePayload(row, paid)),
-    site: sitePayload(site, paid),
+    sites: sites.map((row) => sitePayload(row, paid, accountSignals)),
+    site: sitePayload(site, paid, accountSignals),
   };
 }
 
@@ -176,7 +201,8 @@ sitesRouter.get('/', requireAuth(['owner']), async (req, res) => {
   try {
     const sites = await accountSites(req.account.id);
     const paid = await accountPaidPlan(db, req.account.id);
-    res.json({ sites: sites.map((row) => sitePayload(row, paid)) });
+    const accountSignals = await accountSignalsOn(req.account.id);
+    res.json({ sites: sites.map((row) => sitePayload(row, paid, accountSignals)) });
   } catch (err) {
     res.status(500).json(publicServerError(err));
   }
@@ -215,8 +241,7 @@ sitesRouter.post('/', requireAuth(['owner']), async (req, res) => {
       detail: { host },
       ip: req.ip,
     });
-    const paid = await accountPaidPlan(db, req.account.id);
-    res.status(201).json({ site: sitePayload(inserted.rows[0], paid), domain_warning: warning });
+    res.status(201).json({ site: await presentSite(req.account.id, inserted.rows[0]), domain_warning: warning });
   } catch (err) {
     res.status(500).json(publicServerError(err));
   }
@@ -257,8 +282,7 @@ sitesRouter.patch('/:id', requireAuth(['owner']), async (req, res) => {
         detail: { name, host: (existing.domains || [])[0] || existing.name },
         ip: req.ip,
       });
-      const paid = await accountPaidPlan(db, req.account.id);
-      return res.json({ site: sitePayload(updated.rows[0], paid), domain_warning: null });
+      return res.json({ site: await presentSite(req.account.id, updated.rows[0]), domain_warning: null });
     }
     const host = websiteHost(body);
     if (!host) return res.status(400).json({ error: 'Enter your website, such as example.co.uk.' });
@@ -300,8 +324,7 @@ sitesRouter.patch('/:id', requireAuth(['owner']), async (req, res) => {
       detail: { host, name: nextName },
       ip: req.ip,
     });
-    const paid = await accountPaidPlan(db, req.account.id);
-    res.json({ site: sitePayload(updated.rows[0], paid), domain_warning: warning });
+    res.json({ site: await presentSite(req.account.id, updated.rows[0]), domain_warning: warning });
   } catch (err) {
     res.status(500).json(publicServerError(err));
   }
@@ -433,8 +456,7 @@ sitesRouter.patch('/:id/datalayer', requireAuth(['owner']), async (req, res) => 
         ip: req.ip,
       });
     }
-    const paid = await accountPaidPlan(db, req.account.id);
-    res.json({ site: sitePayload(updated.rows[0], paid) });
+    res.json({ site: await presentSite(req.account.id, updated.rows[0]) });
   } catch (err) {
     res.status(500).json(publicServerError(err));
   }
@@ -475,7 +497,74 @@ sitesRouter.patch('/:id/ga4', requireAuth(['owner']), async (req, res) => {
         ip: req.ip,
       });
     }
-    res.json({ site: sitePayload(updated.rows[0], paid) });
+    res.json({ site: await presentSite(req.account.id, updated.rows[0]) });
+  } catch (err) {
+    res.status(500).json(publicServerError(err));
+  }
+});
+
+// GET /api/sites/:id/signals?days=7|30
+// Owner and Member. Another agency's site is the same 404 as a missing site.
+sitesRouter.get('/:id/signals', requireAuth(['owner']), async (req, res) => {
+  try {
+    const days = parseSignalsDays(req.query && req.query.days);
+    if (!days) return res.status(400).json({ error: 'Choose the last 7 days or the last 30 days.' });
+    const existing = await loadOwnedSite(req.account.id, req.params.id);
+    if (!existing) return res.status(404).json({ error: 'no site found with that id' });
+    const accountOn = await accountSignalsOn(req.account.id);
+    const enabled = existing.signals_enabled === true;
+    const report = await signalsOverview(db, {
+      siteId: existing.id,
+      accountId: req.account.id,
+      days,
+    });
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      enabled,
+      account_enabled: accountOn,
+      collecting: enabled || accountOn,
+      sample_rate: sampleRateOf(existing.signals_sample_rate),
+      ...report,
+    });
+  } catch (err) {
+    res.status(500).json(publicServerError(err));
+  }
+});
+
+// PATCH /api/sites/:id/signals  { enabled: true|false }
+// Owner only. The sample rate is left as it is.
+sitesRouter.patch('/:id/signals', requireAuth(['owner']), async (req, res) => {
+  try {
+    const existing = await loadOwnedSite(req.account.id, req.params.id);
+    if (!existing) return res.status(404).json({ error: 'no site found with that id' });
+    if (refuseViewOnly(req, res)) return;
+    const parsed = parseSignalsEnabled(req.body);
+    if (!parsed.ok) return res.status(parsed.status).json({ error: parsed.error });
+    const updated = await db.query(
+      `UPDATE sites
+       SET signals_enabled = $2
+       WHERE id = $1 AND account_id = $3
+       RETURNING ${SITE_COLUMNS}`,
+      [existing.id, parsed.enabled, req.account.id]
+    );
+    if (!updated.rows[0]) return res.status(404).json({ error: 'no site found with that id' });
+    if ((existing.signals_enabled === true) !== parsed.enabled) {
+      await recordAudit(db, {
+        accountId: req.account.id,
+        userId: req.account.userId,
+        actorLabel: 'owner',
+        action: 'signals_settings',
+        targetType: 'site',
+        targetId: existing.id,
+        detail: {
+          enabled: parsed.enabled,
+          host: (existing.domains || [])[0] || existing.name,
+          sample_rate: sampleRateOf(updated.rows[0].signals_sample_rate),
+        },
+        ip: req.ip,
+      });
+    }
+    res.json({ site: await presentSite(req.account.id, updated.rows[0]) });
   } catch (err) {
     res.status(500).json(publicServerError(err));
   }

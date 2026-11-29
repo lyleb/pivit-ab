@@ -220,6 +220,8 @@ for (const phrase of [
   'How sign-in works',
   'The audit log',
   'Send to GA4',
+  'Signals counts visits, top pages and sources',
+  '£10 a month bolt-on',
   'experience_impression',
   'exp_variant_string',
   'Paid plan is the switch',

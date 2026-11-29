@@ -120,6 +120,18 @@ Before doing anything, the snippet checks for consent in this order:
 
 If **none** of the above are present at all, the snippet runs as it always has (unchanged behavior) — there's no consent signal to gate on, and whether that's appropriate is a call for whoever runs the site. If consent is denied (or not yet decided, for a CMP that's installed but hasn't recorded an answer), the snippet does nothing at all for that visitor — no localStorage write, no experiments fetched, no DOM changes applied, no events sent. They simply see the page as if the snippet weren't there. An authorised preview (a signed `ab_preview_token`) skips the consent check because it does not track. A preview parameter without a valid token does not.
 
+## Signals
+
+Signals counts visits, top pages and sources. It is off until an Owner switches it on for a site. On the dashboard, open Home, then Sites, and tick Signals. The same switch is on the Signals page in the sidebar. A Member can see whether it is on, and can open the visits, but cannot change the switch. It respects the site's cookie consent, the same check as the rest of the snippet. It is a £10 a month bolt-on. The screen does not take payment.
+
+The snippet already on the site sends the visits when the experiments response says Signals is on. You do not add a second tag. Visits for today show before the nightly roll-up. Last 7 days and last 30 days are on the Signals page.
+
+The command below does the same thing as the dashboard switch, for a machine that can reach the database. `--off` switches that site off. `--sample-rate 0.5` sets how many visits are kept. The dashboard leaves the sample rate as it is.
+
+```
+DATABASE_URL=postgres://… node scripts/signals-site.js --domain demo.pivitlab.com --on
+```
+
 ## Running experiments across multiple sites
 
 One deployment can still run experiments on many domains, and the snippet tag is the same on every site. `url_match` is unchanged: it is a substring check against the page URL the snippet already sends (`?url=`). You do not reinstall the snippet for this.

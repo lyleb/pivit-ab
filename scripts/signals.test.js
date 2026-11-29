@@ -173,6 +173,32 @@ assert.strictEqual(originAllowed({
   headers: { origin: 'https://shop.example' },
   get(name) { return this.headers[name]; },
 }), true);
+assert.strictEqual(originAllowed({
+  method: 'PATCH',
+  originalUrl: '/api/sites/00000000-0000-4000-8000-000000000001/signals',
+  headers: {},
+  get(name) { return this.headers[name]; },
+}), false);
+
+const signalsReport = require('../src/signals-report');
+assert.strictEqual(signalsReport.parseSignalsDays(undefined), 7);
+assert.strictEqual(signalsReport.parseSignalsDays(''), 7);
+assert.strictEqual(signalsReport.parseSignalsDays('7'), 7);
+assert.strictEqual(signalsReport.parseSignalsDays('30'), 30);
+assert.strictEqual(signalsReport.parseSignalsDays('14'), null);
+assert.strictEqual(signalsReport.parseSignalsDays('7abc'), null);
+assert.deepStrictEqual(signalsReport.parseSignalsEnabled({ enabled: true }), { ok: true, enabled: true });
+assert.strictEqual(signalsReport.parseSignalsEnabled({ enabled: 'yes' }).ok, false);
+assert.strictEqual(signalsReport.parseSignalsEnabled({ sample_rate: 0.5 }).ok, false);
+assert.strictEqual(signalsReport.sourceLabel({ utm_source: 'newsletter', utm_medium: 'email', referrer_host: 'news.example' }), 'newsletter / email');
+assert.strictEqual(signalsReport.sourceLabel({ utm_source: 'ads', utm_medium: '', referrer_host: 'news.example' }), 'ads');
+assert.strictEqual(signalsReport.sourceLabel({ utm_source: '', utm_medium: '', referrer_host: 'news.example' }), 'news.example');
+assert.strictEqual(signalsReport.sourceLabel({}), 'Direct');
+const reportDays = signalsReport.londonDaysEnding(new Date('2026-11-29T15:00:00Z'), 7);
+assert.strictEqual(reportDays.length, 7);
+assert.strictEqual(reportDays[6], '2026-11-29');
+assert.strictEqual(reportDays[0], '2026-11-23');
+assert.strictEqual(new Set(reportDays).size, 7);
 
 const previousEnv = process.env.NODE_ENV;
 process.env.NODE_ENV = 'test';

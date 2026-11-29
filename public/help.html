@@ -45,13 +45,14 @@
     <li><a href="#custom-event">Custom event</a></li>
     <li><a href="#funnel-steps">Funnel steps</a></li>
     <li><a href="#ga4">Send to GA4</a></li>
+    <li><a href="#signals">Signals</a></li>
   </ol>
 
   <h2 id="who">Who's who</h2>
   <ol>
     <li>Look at the badge next to the pivitlab logo.</li>
     <li><strong>Platform admin</strong> can see every agency. The badge says Platform admin. This person has the Users screen, can make an invite code for a new agency, and can open a read-only support view of another agency.</li>
-    <li>An <strong>agency</strong> is one company on pivitlab. People in it are an <strong>Owner</strong> or a <strong>Member</strong>. The badge says Owner or Member. An Owner can create, edit, delete, start, pause, conclude and archive tests, variants and goals, use the editor, change sites, change Integrations for GA4 and dataLayer, clear or restore test traffic, and invite or change the team. A Member can read Home, Integrations, experiments, results including the funnel, the audit log and Help, and can preview variants. A Member cannot make those changes. The page says: You have view-only access. Ask an Owner to make changes.</li>
+    <li>An <strong>agency</strong> is one company on pivitlab. People in it are an <strong>Owner</strong> or a <strong>Member</strong>. The badge says Owner or Member. An Owner can create, edit, delete, start, pause, conclude and archive tests, variants and goals, use the editor, change sites, switch Signals on or off, change Integrations for GA4 and dataLayer, clear or restore test traffic, and invite or change the team. A Member can read Home, Signals, Integrations, experiments, results including the funnel, the audit log and Help, and can preview variants. A Member cannot make those changes. The page says: You have view-only access. Ask an Owner to make changes.</li>
     <li>A <strong>Viewer</strong> is a read-only login for results. The badge says Viewer. A Viewer sees only the tests an Owner has assigned to them. They sign in with a username and password, not an email.</li>
   </ol>
   <p class="hint">The names stored in the database stay as they are (accounts, clients, session role client). On screen the names are Platform admin, Agency, Owner, Member and Viewer.</p>
@@ -314,6 +315,14 @@ window.dataLayer.push({ event: 'checkout_step', step_name: 'confirmation' });</c
     <li>The values are undefined. The Data Layer Variable names must match exactly: exp_variant_string, experiment_id, experiment_name, variant_id, variant_name.</li>
     <li>The visit is counted twice. Do not add both a gtag event and a Tag Manager tag for experience_impression. pivitlab sends only one of them.</li>
   </ul>
+
+  <h2 id="signals">Signals</h2>
+  <p>Signals counts visits, top pages and sources. It respects the site's cookie consent. It is a £10 a month bolt-on. pivitlab does not take payment for it from this screen.</p>
+  <p>An Owner switches it on for a site under Sites on Home. The same switch is on the Signals page. A Member can open Signals and see whether it is on. A Member cannot switch it.</p>
+  <p>Choose Last 7 days or Last 30 days. The page shows the visits for that range, a day-by-day chart, the top pages and the top sources. Visits from today are included before the nightly roll-up. If Signals is off, the page says so. If it is on and nobody has visited yet, data appears once visits come in.</p>
+  <p>The snippet already on the site sends the visits. You do not add another tag. Switching it on in the dashboard is enough. From a machine that can reach the database, this does the same thing:</p>
+  <pre><code>DATABASE_URL=postgres://… node scripts/signals-site.js --domain demo.pivitlab.com --on</code></pre>
+  <p><code>--off</code> switches that site off. <code>--sample-rate</code> sets how many visits are kept. The dashboard leaves the sample rate as it is.</p>
 </div>
 </body>
 </html>
