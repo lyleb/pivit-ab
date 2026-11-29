@@ -19,6 +19,7 @@ const {
   consumeCode,
 } = require('../auth-flow');
 const { previewAccountInvite, acceptAccountInvite } = require('../account-invite');
+const { joinKind, previewSiteInvite, acceptSiteInvite } = require('../site-invite');
 const { SIGN_IN_CLOSED, personClosed, refuseClosedSession } = require('../person-state');
 
 const router = express.Router();
@@ -270,7 +271,19 @@ async function beginUserSession(req, result) {
 
 router.get('/join', async (req, res) => {
   try {
-    const result = await previewAccountInvite(req.query && req.query.token, req);
+    const token = req.query && req.query.token;
+    const kind = await joinKind(token);
+    if (kind === 'site') {
+      const result = await previewSiteInvite(token, req);
+      if (sendFlowResult(res, result)) return;
+      res.set('Cache-Control', 'no-store');
+      return res.json({
+        agency_name: result.agencyName,
+        email: result.email,
+        sites: result.sites,
+      });
+    }
+    const result = await previewAccountInvite(token, req);
     if (sendFlowResult(res, result)) return;
     res.set('Cache-Control', 'no-store');
     res.json({
@@ -286,7 +299,10 @@ router.get('/join', async (req, res) => {
 router.post('/join', async (req, res) => {
   try {
     const body = req.body || {};
-    const result = await acceptAccountInvite(body.token, req, body.code);
+    const kind = await joinKind(body.token);
+    const result = kind === 'site'
+      ? await acceptSiteInvite(body.token, req, body.code)
+      : await acceptAccountInvite(body.token, req, body.code);
     if (sendFlowResult(res, result)) return;
     if (result.codeSent) return res.json({ ok: true, code_sent: true });
     await beginUserSession(req, result);

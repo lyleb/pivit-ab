@@ -1,13 +1,17 @@
 const express = require('express');
-const { requireSuperadmin } = require('../middleware/auth');
+const { requireAuth, requireSuperadmin } = require('../middleware/auth');
 const { publicServerError } = require('../public-error');
+const { tooMany } = require('../rate-limit');
 const { turnstileOk } = require('../turnstile');
 const { accessRequestsEnabled } = require('../access-flag');
+const { VIEW_ONLY_MESSAGE } = require('../membership-access');
+const { denyCollaboratorAccount } = require('../site-access');
 const {
   submitAccessRequest,
   listAccessRequests,
   createInviteForRequest,
 } = require('../access-requests');
+const { approveAccessRequest, declineAccessRequest } = require('../site-invite');
 
 const publicRouter = express.Router();
 
@@ -62,5 +66,68 @@ adminRouter.post('/:id/invite', async (req, res) => {
   }
 });
 
+function ownerOrAdmin(req, res, next) {
+  requireAuth(['owner'])(req, res, () => {
+    if (denyCollaboratorAccount(req, res)) return;
+    if (req.account.superadmin === true && req.account.viewAs !== true) return next();
+    if (req.account.role === 'owner') return next();
+    if (req.account.role === 'member') {
+      return res.status(403).json({ error: VIEW_ONLY_MESSAGE });
+    }
+    return res.status(404).json({ error: 'not found' });
+  });
+}
+
+function sendReview(res, result) {
+  if (!result || result.ok === false) {
+    if (result && result.status === 429) return tooMany(res, result.retryAfter);
+    const status = result && result.status ? result.status : 400;
+    return res.status(status).json({ error: result && result.error ? result.error : 'not found' });
+  }
+  res.set('Cache-Control', 'no-store');
+  const body = { request: result.request };
+  if (result.invite) body.invite = result.invite;
+  if (result.link) body.link = result.link;
+  if (result.emailed != null) body.emailed = result.emailed === true;
+  if (result.emailError) body.email_error = result.emailError;
+  return res.status(result.status || 200).json(body);
+}
+
+const reviewRouter = express.Router();
+
+reviewRouter.post('/:id/approve', ownerOrAdmin, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await approveAccessRequest({
+      accountId: req.account.id,
+      actorUserId: req.account.userId,
+      superadmin: req.account.superadmin === true && req.account.viewAs !== true,
+      requestId: req.params.id,
+      siteId: body.site_id,
+      role: body.role,
+      ip: req.ip,
+    });
+    return sendReview(res, result);
+  } catch (err) {
+    return res.status(500).json(publicServerError(err));
+  }
+});
+
+reviewRouter.post('/:id/decline', ownerOrAdmin, async (req, res) => {
+  try {
+    const result = await declineAccessRequest({
+      accountId: req.account.id,
+      actorUserId: req.account.userId,
+      superadmin: req.account.superadmin === true && req.account.viewAs !== true,
+      requestId: req.params.id,
+      ip: req.ip,
+    });
+    return sendReview(res, result);
+  } catch (err) {
+    return res.status(500).json(publicServerError(err));
+  }
+});
+
 module.exports = publicRouter;
 module.exports.adminRouter = adminRouter;
+module.exports.reviewRouter = reviewRouter;

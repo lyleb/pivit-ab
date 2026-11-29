@@ -244,6 +244,12 @@
     return role || 'unknown';
   }
 
+  function grantWord(role) {
+    if (role === 'editor') return 'Edit';
+    if (role === 'viewer') return 'View';
+    return '';
+  }
+
   function auditActorLabel(label) {
     const text = label == null ? '' : String(label);
     if (text === 'superadmin') return 'Platform admin';
@@ -599,7 +605,16 @@
     account_invite_resent: 'Resent an agency invite',
     account_invite_revoked: 'Revoked an agency invite',
     account_invite_accepted: 'Accepted an agency invite',
+    site_invite_created: 'Created a site invite',
+    site_invite_resent: 'Resent a site invite',
+    site_invite_revoked: 'Revoked a site invite',
+    site_invite_accepted: 'Accepted a site invite',
+    site_grant_created: 'Granted site access',
+    site_grant_changed: 'Changed site access',
+    site_grant_removed: 'Removed site access',
     access_request_invite: 'Created an invite from a request',
+    access_request_approved: 'Approved an access request',
+    access_request_declined: 'Declined an access request',
     view_as: 'Started a support view',
     view_as_stop: 'Stopped a support view',
     review_request: 'Asked for a review',
@@ -648,6 +663,32 @@
       const role = membershipWord(detail.role);
       if (who && (role === 'Owner' || role === 'Member')) return `${who}, ${role}`;
       return who || '';
+    }
+    if (entry && String(entry.action || '').indexOf('site_invite_') === 0) {
+      const who = detail.email ? String(detail.email) : '';
+      const named = (Array.isArray(detail.sites) ? detail.sites : []).map((site) => {
+        const name = site && site.name ? String(site.name) : '';
+        const access = grantWord(site && site.role);
+        if (name && access) return `${name}: ${access}`;
+        return name || access;
+      }).filter(Boolean);
+      if (who && named.length) return `${who}. ${named.join('. ')}`;
+      return who || named.join('. ');
+    }
+    if (entry && String(entry.action || '').indexOf('site_grant_') === 0) {
+      const who = detail.email ? String(detail.email) : '';
+      const access = grantWord(detail.role || detail.to_role);
+      const name = detail.site_name ? String(detail.site_name) : '';
+      if (who && name && access) return `${who}. ${name}: ${access}`;
+      if (name && access) return `${name}: ${access}`;
+      return who || access;
+    }
+    if (entry && (entry.action === 'access_request_approved' || entry.action === 'access_request_declined')) {
+      const who = detail.email ? String(detail.email) : '';
+      const access = grantWord(detail.role);
+      const name = detail.site_name ? String(detail.site_name) : '';
+      if (who && name && access) return `${who}. ${name}: ${access}`;
+      return who;
     }
     if (entry && entry.action === 'role_change') {
       const who = detail.email ? `${detail.email}, ` : '';
