@@ -6,7 +6,7 @@ Three kinds of people use pivitlab. The badge next to the logo tells you which o
 
 1. Look at the badge next to the pivitlab logo.
 2. **Platform admin** can see every agency. The badge says Platform admin. This person has the Users screen and can open a read-only support view of another agency.
-3. An **agency** is one company on pivitlab. People in it are an **Owner** or a **Member**. The badge says Owner or Member. An Owner can create, edit, delete, start, pause, conclude and archive tests, variants and goals, use the editor, change sites, switch Signals on or off, change Integrations for GA4 and dataLayer, clear or restore test traffic, and invite or change the team. A Member can read Home, Integrations, experiments, results including the funnel, Signals, the audit log and Help, and can preview variants. A Member cannot make those changes. The page says: You have view-only access. Ask an Owner to make changes. An Owner can also invite someone onto a site as Edit or View. That person is not an Owner or a Member. If they can edit a site, the badge says Edit. If they can only view, it says View.
+3. An **agency** is one company on pivitlab. People in it are an **Owner** or a **Member**. The badge says Owner or Member. An Owner can create, edit, delete, start, pause, conclude and archive tests, variants and goals, use the editor, change sites, switch Signals on or off, change Integrations for GA4 and dataLayer, clear or restore test traffic, and invite or change the team. A Member can read Experiments, Sites, Integrations, results including the funnel, Signals, the audit log and Help, and can preview variants. A Member cannot make those changes. The page says: You have view-only access. Ask an Owner to make changes. An Owner can also invite someone onto a site as Edit or View. That person is not an Owner or a Member. If they can edit a site, the badge says Edit. If they can only view, it says View.
 4. A **Viewer** is a read-only login for results. The badge says Viewer. A Viewer sees only the tests an Owner has assigned to them. They sign in with a username and password, not an email.
 
 New people are given access to a site from Team, as Edit or View. Existing agencies still have an Owner and Members.
@@ -15,11 +15,11 @@ The names stored in the database stay as they are (`accounts`, `clients`, sessio
 
 ## Your first test
 
-Home shows **Start here** until a test has been started. Each step links to the place you do it, and it ticks only when pivitlab has actually seen that step. You can hide the card. The same path is linked from the create wizard.
+Experiments shows **Start here**, under the list, until a test has been started. Each step links to the place you do it, and it ticks only when pivitlab has actually seen that step. You can hide the card. The same path is linked from the create wizard.
 
-1. **Add a site and install the snippet.** On Home, add the website. For the Fernhill shop that is `demo.pivitlab.com`. Copy the snippet and paste it before the closing body tag on every page you might test. The snippet includes the site key, so pivitlab can tell the visit is yours. On the site card, **Edit** changes the name and the website. **Remove** asks you to confirm. pivitlab will not remove a site while a test on it is running. Draft and paused tests on that site are archived, and their results stay.
-2. **Check it's been seen.** Open the site in a browser. Home changes once a page on that domain loads the snippet. You can build a test before this ticks. You cannot start a test until it does.
-3. **Create your first test.** Choose Create experiment. That starts a blank test. Pick the site, name the test, and set the page. On the Fernhill shop the homepage is `https://demo.pivitlab.com/`. Save the draft. Visitors still see the normal page. To change a test you already saved, open it and choose Edit basics. The name, the page, the site and the match can all be changed. The test type stays as you first saved it.
+1. **Add a site and install the snippet.** Open Sites and add the website. For the Fernhill shop that is `demo.pivitlab.com`. Copy the snippet and paste it before the closing body tag on every page you might test. The snippet includes the site key, so pivitlab can tell the visit is yours. On the site card, **Edit** changes the name and the website. **Remove** asks you to confirm. pivitlab will not remove a site while a test on it is running. Draft and paused tests on that site are archived, and their results stay.
+2. **Check it's been seen.** Open the site in a browser. The checklist changes once a page on that domain loads the snippet. You can build a test before this ticks. You cannot start a test until it does.
+3. **Create your first test.** Choose New experiment. That starts a blank test. Pick the site, name the test, and set the page. On the Fernhill shop the homepage is `https://demo.pivitlab.com/`. Save the draft. Visitors still see the normal page. To change a test you already saved, open it and choose Edit basics. The name, the page, the site and the match can all be changed. The test type stays as you first saved it.
 4. **Change a headline.** On the variant, choose Make edits. Select the heading and choose **Edit text**. Type the new words. No HTML is needed. On the Fernhill shop the heading says “Goods from the hill, made to be used.” Edit text saves a normal text change. Preview shows that saved change, the same way it shows any other change. HTML, CSS and JavaScript stay on Edit element for when you need them. To take an element off the variant, select it and choose **Delete element**, then confirm. pivitlab hides it. Undo in the changes list puts it back during that editing session. Save to keep the deletion. Preview shows a saved deletion the same way it shows any other change.
 5. **Set the goal to a click on a button.** A click goal counts when a visitor clicks an element. On the Fernhill shop the shop link is `a.button` (“Browse the shop”). On the Fernhill checkout at `https://site3-checkout.netlify.app/play`, Pay now is `#pay-now`. That button is only on the payment step, so it is not in the first HTML of the page. When you type a click selector, pivitlab checks it against that page. One match is fine. Several matches means a click on any of them counts. If it matches a heading or other text, pivitlab says to pick a button or a link. If it matches nothing and the selector looks sound, the element may appear later, as Pay now does. If it matches nothing and the selector follows a position on the page, pivitlab says it is probably wrong. You can still save the goal.
 6. **Preview it.** Preview opens the page with a signed link. The snippet on that page applies the saved variant, including the text change, and does not count the visit. Desktop, tablet and mobile each load the page again, so JavaScript runs. `?pivit_qa=1` marks this browser as test traffic. It does not, by itself, show a draft. Use Preview for that. `?pivit_qa=0` makes this browser a normal visitor again.
@@ -39,7 +39,7 @@ The Fernhill single-page shop at `https://site2-spa.netlify.app/` draws its head
 
 This screen is for a Platform admin. Stop a support view first. Users is hidden while you are viewing another agency.
 
-1. Open **Users** under Profile in the sidebar.
+1. Open **Team**, then **Users**. Users is only for a Platform admin.
 2. Search by name, email or username. Use Type, Status and Agency to narrow the list. Archived people stay hidden until you tick **Show archived**.
 3. To stop someone signing in, choose **Suspend** and confirm. They are signed out of every agency straight away. They cannot sign in until you choose **Unsuspend**.
 4. To hide someone from lists, choose **Archive** and confirm. They disappear from lists and dropdowns in every agency, including the user filter on the audit log. They can still sign in until you also suspend them. **Restore** puts them back on the lists.
@@ -63,11 +63,11 @@ Archive hides an agency. Delete removes it, and only after it is archived. A Mem
 
 New people are given access to a site from Team, as Edit or View. Existing agencies still have an Owner and Members.
 
-An outstanding invite code still opens the sign-up page and creates an agency. The code works once and lasts 14 days. Home does not list invite codes.
+An outstanding invite code still opens the sign-up page and creates an agency. The code works once and lasts 14 days. A Platform admin lists invite codes on Users. Home does not list them.
 
 A **colleague** joins an agency that already exists. An Owner does this from Team:
 
-1. Open **Team** under Profile.
+1. Open **Team** in the sidebar.
 2. Under **Invite someone**, enter their work email, choose one or more sites, and choose Edit or View.
 3. Choose **Email the invite**, or **Create a link** if you would rather copy it. The link is shown once.
 4. They open the link and press **Join this agency**. You can open this link as often as you like. It’s used up once you join. The link lasts 7 days. pivitlab emails a 6-digit code to the invited address. The code lasts 15 minutes. The join finishes when they enter that code, including when they already use pivitlab.
@@ -78,7 +78,7 @@ You cannot invite an address that is suspended or deleted. If they are already i
 
 ## The Team page and Viewers
 
-1. Open **Team** under Profile. An Owner and a Member can open it. Stop a support view first.
+1. Open **Team** in the sidebar. An Owner and a Member can open it. Stop a support view first.
 2. The list is everyone in this agency: Owners, Members and Viewers. Archived people stay hidden until you tick **Show archived**.
 3. A Member can read the list. Only an Owner can change it. The page says so.
 4. To change an Owner or a Member, choose Owner or Member in the Role menu. It saves when you change it. The agency must keep at least one Owner, so the last Owner's role cannot be changed.
@@ -131,14 +131,14 @@ The password page at the unlisted address is only a fallback for the platform ad
 
 ## The audit log
 
-1. Open **Audit log** under Profile in the sidebar.
+1. Open **Team**, then **Audit log**. An Owner and a Member can open it. A support view can open it too.
 2. You see what happened in this agency, newest first. That includes sign-in, invites, sites, tests, and changes to people.
 3. Choose a test, a user or an action, then **Apply filters**. **Clear** removes them. **Previous** and **Next** move through the list.
 4. An Owner and a Member can open it. A Viewer cannot. A Platform admin sees their own agency, or the agency they are viewing. A support view is read-only, and starting or stopping it is written here.
 5. Archived and deleted people drop out of the user filter, so old names do not pile up. The rows stay in the log.
 6. After a delete, those rows name them as "Deleted user" and a short code, not their email or username.
 
-**Sign out everywhere** ends your other sessions. On a wide screen it is at the bottom of the sidebar. On a narrow screen it is at the bottom of the page, with Help, Privacy, Terms and Log out.
+Open **Account**, next to the badge by the pivitlab logo. **Sign out everywhere** ends your other sessions. This browser stays signed in. **Log out**, in the sidebar, ends this one. On a narrow screen, Help, Privacy, Terms and Log out sit at the bottom of the page, after the content.
 
 ## Single-page apps
 
@@ -334,7 +334,7 @@ Visits with `?pivit_qa=1` stay out of the funnel unless you include test traffic
 
 ## Send to GA4
 
-Open **Integrations**. That page explains Send to GA4 once, links here for the steps, and lists each site. Each site has **Send to GA4** and a box for that site's GA4 measurement ID. The ID starts with G-. This is included on paid plans. pivitlab has no priced plans yet. Paid plan is the switch that lets an agency use Send to GA4. A Platform admin sets it on Home, on the Send to GA4 card. That card also says how many sites have Send to GA4 switched on. Home itself only shows a one-line status for the site, with a link to Integrations.
+Open **Integrations**. That page explains Send to GA4 once, links here for the steps, and lists each site. Each site has **Send to GA4** and a box for that site's GA4 measurement ID. The ID starts with G-. This is included on paid plans. pivitlab has no priced plans yet. Paid plan is the switch that lets an agency use Send to GA4. A Platform admin sets it on Experiments, on the Send to GA4 card. That card also says how many sites have Send to GA4 switched on. Experiments itself only shows a one-line status for the site, with a link to Integrations.
 
 Each experiment has its own **Send to GA4** tickbox, in the create wizard and later in Settings. It starts ticked when the site has Send to GA4 on, so every experiment you already saved keeps sending. Untick it to leave that test out. If the site has Send to GA4 off, or the agency is not on a paid plan, the tickbox is greyed out and links to Integrations.
 
@@ -381,7 +381,7 @@ If the site loads gtag.js and does not use Tag Manager, you do not add a tag. pi
 
 Signals counts visits, top pages and sources. It respects the site's cookie consent. It is a £10 a month bolt-on. pivitlab does not take payment for it from this screen.
 
-An Owner switches it on for a site under Sites on Home. The same switch is on the Signals page. A Member can open Signals and see whether it is on. A Member cannot switch it.
+An Owner switches it on for a site under Sites. Signals and Integrations are linked from there. The same switch is on the Signals page. A Member can open Signals and see whether it is on. A Member cannot switch it.
 
 Choose Last 7 days or Last 30 days. The page shows the visits for that range, a day-by-day chart, the top pages and the top sources. Visits from today are included before the nightly roll-up. If Signals is off, the page says so. If it is on and nobody has visited yet, data appears once visits come in.
 

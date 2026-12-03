@@ -517,18 +517,9 @@ assert.ok(dashboard.includes('id="page-signals"'));
 assert.ok(dashboard.includes('id="nav-page-signals"'));
 const sidebarNav = dashboard.slice(dashboard.indexOf('class="sidebar-nav"'), dashboard.indexOf('class="sidebar-foot"'));
 const navOrder = [
-  '>Home</button>',
-  '>Experiments</h2>',
-  '>Integrations</button>',
-  '>Create experiment</button>',
-  '>Preview &amp; manage</button>',
-  '>Start &amp; pause</button>',
-  '>Insights</h2>',
-  '>Signals</button>',
-  '>Profile</h2>',
-  '>Audit log</button>',
+  '>Experiments</button>',
+  'id="nav-page-sites" data-go="#sites"',
   'id="nav-page-team" data-go="#team" hidden',
-  'id="nav-page-users" data-go="#users" hidden',
 ];
 let navAt = -1;
 navOrder.forEach((label) => {
@@ -536,12 +527,19 @@ navOrder.forEach((label) => {
   assert.ok(next > navAt, label);
   navAt = next;
 });
+assert.ok(!sidebarNav.includes('>Create experiment</button>'));
+assert.ok(!sidebarNav.includes('>Preview &amp; manage</button>'));
+assert.ok(!sidebarNav.includes('>Start &amp; pause</button>'));
+assert.ok(!sidebarNav.includes('>Home</button>'));
 assert.ok(!sidebarNav.includes('href="/help.html"'));
+assert.ok(dashboard.includes('id="page-create"'));
+assert.ok(dashboard.includes('id="page-preview"'));
+assert.ok(dashboard.includes('id="page-status"'));
 assert.ok(dashboard.includes('function placeSidebarFoot()'));
 assert.ok(dashboard.includes('.app-shell > .sidebar-foot'));
 assert.ok(dashboard.includes('.sidebar > .sidebar-foot { display: none; }'));
 const sidebarFoot = dashboard.slice(dashboard.indexOf('class="sidebar-foot"'), dashboard.indexOf('class="main-area"'));
-const footOrder = ['>Help</a>', '>Privacy</a>', '>Terms</a>', '>Sign out everywhere</button>', '>Log out</button>'];
+const footOrder = ['>Help</a>', '>Privacy</a>', '>Terms</a>', '>Log out</button>'];
 let footAt = -1;
 footOrder.forEach((label) => {
   const next = sidebarFoot.indexOf(label);
@@ -575,21 +573,68 @@ assert.ok(ui.grantRemoveConfirm(
   { email: 'ada@example.co.uk', kind: 'user' },
   { name: 'Shop' }
 ).body.includes('They lose that site only.'));
-const foot = ['Help', 'Privacy', 'Terms', 'Sign out everywhere', 'Log out'];
+const foot = ['Help', 'Privacy', 'Terms', 'Log out'];
 assert.deepStrictEqual(ui.visibleNav({
   membership: 'collaborator',
   site_grants: [{ site_id: 'shop', role: 'editor' }],
-}), ['Home', 'Create experiment', 'Preview & manage', 'Start & pause', 'Signals'].concat(foot));
+}), ['Experiments', 'Sites'].concat(foot));
 assert.deepStrictEqual(ui.visibleNav({
   membership: 'collaborator',
   site_grants: [{ site_id: 'shop', role: 'viewer' }, { site_id: 'blog', role: 'viewer' }],
-}), ['Home', 'Preview & manage', 'Signals'].concat(foot));
+}), ['Experiments', 'Sites'].concat(foot));
 assert.deepStrictEqual(ui.visibleNav({
   membership: 'collaborator',
   site_grants: [],
-}), ['Home'].concat(foot));
+}), ['Experiments'].concat(foot));
 assert.strictEqual(ui.visibleNav({ membership: 'owner', site_grants: [] }), null);
 assert.strictEqual(ui.visibleNav({ membership: 'member' }), null);
+const editor = {
+  membership: 'collaborator',
+  site_grants: [{ site_id: 'shop', role: 'editor' }],
+};
+const viewer = {
+  membership: 'collaborator',
+  site_grants: [{ site_id: 'shop', role: 'viewer' }],
+};
+const none = { membership: 'collaborator', site_grants: [] };
+assert.strictEqual(ui.allowedHash(editor, '#create'), true);
+assert.strictEqual(ui.allowedHash(editor, '#preview'), true);
+assert.strictEqual(ui.allowedHash(editor, '#status'), true);
+assert.strictEqual(ui.allowedHash(editor, '#signals'), true);
+assert.strictEqual(ui.allowedHash(editor, '#sites'), true);
+assert.strictEqual(ui.allowedHash(editor, '#integrations'), false);
+assert.strictEqual(ui.allowedHash(editor, '#audit'), false);
+assert.strictEqual(ui.allowedHash(editor, '#team'), false);
+assert.strictEqual(ui.allowedHash(editor, '#users'), false);
+assert.strictEqual(ui.allowedHash(editor, '#account'), true);
+assert.strictEqual(ui.allowedHash(viewer, '#preview'), true);
+assert.strictEqual(ui.allowedHash(viewer, '#signals'), true);
+assert.strictEqual(ui.allowedHash(viewer, '#create'), false);
+assert.strictEqual(ui.allowedHash(viewer, '#status'), false);
+assert.strictEqual(ui.allowedHash(none, '#home'), true);
+assert.strictEqual(ui.allowedHash(none, '#account'), true);
+assert.strictEqual(ui.allowedHash(none, '#sites'), false);
+assert.strictEqual(ui.allowedHash(none, '#preview'), false);
+assert.strictEqual(ui.allowedHash({ membership: 'member' }, '#integrations'), true);
+assert.strictEqual(ui.allowedHash({ membership: 'owner' }, '#audit'), true);
+assert.ok(/id="home-alerts"[^>]*\bhidden\b/.test(dashboard));
+assert.ok(dashboard.includes('function syncHomeAlerts'));
+assert.ok(dashboard.includes('pivitlab-snippet-traffic'));
+assert.ok(!dashboard.includes('id="host-hits-card" open'));
+const homeBlock = dashboard.slice(dashboard.indexOf('id="page-home"'), dashboard.indexOf('id="page-integrations"'));
+const homeOrder = ['<h1>Experiments</h1>', 'id="home-alerts"', 'id="exp-list-table"', 'id="first-run"', 'id="sites-card"', 'id="host-hits-card"'];
+let homeAt = -1;
+homeOrder.forEach((label) => {
+  const next = homeBlock.indexOf(label);
+  assert.ok(next > homeAt, label);
+  homeAt = next;
+});
+assert.ok(!homeBlock.includes('id="invite-card"'));
+const usersBlock = dashboard.slice(dashboard.indexOf('id="page-users"'), dashboard.indexOf('id="page-account"'));
+assert.ok(usersBlock.includes('id="invite-card"'));
+assert.ok(dashboard.includes('id="page-account"'));
+assert.ok(dashboard.includes('href="#account">Account</a>'));
+assert.ok(!sidebarFoot.includes('>Sign out everywhere</button>'));
 assert.strictEqual(ui.roleBadgeLabel({ membership: 'collaborator', site_grants: [{ role: 'editor' }] }), 'Edit');
 assert.strictEqual(ui.roleBadgeLabel({ membership: 'collaborator', site_grants: [{ role: 'viewer' }] }), 'View');
 assert.strictEqual(ui.roleBadgeLabel({ membership: 'collaborator', site_grants: [] }), '');
