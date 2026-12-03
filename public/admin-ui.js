@@ -1299,14 +1299,31 @@
   }
 
   // Sidebar labels, then the links that stay at the bottom. Null means the
-  // person is not a collaborator, so the existing Owner and Member nav stays.
+  // person is not a collaborator, so the Owner and Member nav stays.
+  // Create, Preview and Start stay off this list. Old links still open those
+  // pages when allowedHash says so.
   function visibleNav(me) {
     const kind = collaboratorKind(me);
     if (!kind) return null;
-    const foot = ['Help', 'Privacy', 'Terms', 'Sign out everywhere', 'Log out'];
-    if (kind === 'none') return ['Home'].concat(foot);
-    if (kind === 'view') return ['Home', 'Preview & manage', 'Signals'].concat(foot);
-    return ['Home', 'Create experiment', 'Preview & manage', 'Start & pause', 'Signals'].concat(foot);
+    const foot = ['Help', 'Privacy', 'Terms', 'Log out'];
+    if (kind === 'none') return ['Experiments'].concat(foot);
+    return ['Experiments', 'Sites'].concat(foot);
+  }
+
+  // Collaborators keep the routes they could open before the nav was shortened.
+  // Owners, Members and a support view are not limited here.
+  function allowedHash(me, hash) {
+    const kind = collaboratorKind(me);
+    if (!kind) return true;
+    const text = String(hash || '#home');
+    const base = text.split('?')[0];
+    if (base === '#home' || base === '#account' || base === '' || base === '#sites-card') return true;
+    if (kind === 'none') return false;
+    if (/^#experiment\//i.test(base)) return true;
+    if (auditRoute(base) || teamRoute(base) || usersRoute(base)) return false;
+    if (base === '#integrations') return false;
+    if (kind === 'view' && (base === '#create' || base === '#status')) return false;
+    return true;
   }
 
   function canEditSite(me, siteId) {
@@ -1874,6 +1891,7 @@
     COLLABORATOR_EMPTY,
     collaboratorKind,
     visibleNav,
+    allowedHash,
     canEditSite,
     canCreateExperiment,
     showViewOnlyBanner,

@@ -34,7 +34,7 @@ pivitlab.com can receive mail. Every outgoing message still sets Reply-To to `EM
 
 ## How an agency gets in
 
-1. An outstanding invite code still opens `/signup.html?code=…` and creates an agency. Home does not list invite codes. `POST /api/invites` still creates a code. It is shown once, works once, and expires after 14 days. Revoke stops it.
+1. An outstanding invite code still opens `/signup.html?code=…` and creates an agency. A Platform admin lists invite codes on Users. Home does not list them. `POST /api/invites` still creates a code. It is shown once, works once, and expires after 14 days. Revoke stops it.
 2. The person opens `/signup.html?code=…`, enters a work email and a website, and agrees to the terms version `beta-2026-10-09`. The terms are at `/terms`.
 3. The email contains a link and a 6-digit code. Both expire after 15 minutes. Either one works once. The link opens `/sign-in.html`, which does not sign them in until they press **Sign in**, so a mail scanner that only fetches the link does not use it up. The code allows 5 tries.
 4. That first sign-in is the email verification. The agency is named after the domain. The site is not verified yet.
@@ -84,4 +84,4 @@ The request form (name, work email, website) is off until `ACCESS_REQUESTS_ENABL
 
 When the form is on, a request is stored in `access_requests` (migration 004, next to invite codes) and an email is sent through Postmark to `ACCESS_REQUEST_EMAIL`, or to `EMAIL_REPLY_TO` when that is unset. If Postmark does not accept the message, the row is kept and a notice is added on the owner home page. A honeypot field and a rate limit (5 per email address and 10 per IP, each hour) sit in front of it. The sign-in page, the sign-up page, the owner page and this form can show a Cloudflare Turnstile widget. It stays off unless both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are set. With either one missing, those pages do not load the Turnstile script and the check is skipped.
 
-Access requests are approved onto a site from Team, as Edit or View. Home does not list them, and it does not offer **Create invite code**. `POST /api/access-requests/:id/invite` still makes one code for that person, with their name, email and website in the note, and shows the code once. A second click does not make another code. The privacy notice is at `/privacy` and the terms are at `/terms`. `/privacy.html` and `/legal.html` redirect there.
+Requests to join a site are approved from Team, as Edit or View. Landing-page access requests are listed on Users, for a Platform admin, with **Create invite code**. Home does not list either. `POST /api/access-requests/:id/invite` still makes one code for that person, with their name, email and website in the note, and shows the code once. A second click does not make another code. The privacy notice is at `/privacy` and the terms are at `/terms`. `/privacy.html` and `/legal.html` redirect there.

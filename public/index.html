@@ -32,13 +32,20 @@
     font-size: 0.72em; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
     color: var(--text-muted); line-height: 1.2;
   }
-  .brand { padding: 2px 8px 14px; margin: 0 4px 8px; }
+  .brand { display: flex; flex-direction: column; align-items: flex-start; padding: 2px 8px 14px; margin: 0 4px 8px; }
+  .brand-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; }
+  .brand-meta .role-badge { margin-top: 0; }
+  .account-link {
+    color: var(--text-muted); font-size: 0.78em; font-weight: 700; text-decoration: none;
+  }
+  .account-link:hover { color: var(--ink); }
+  .account-link:focus-visible { outline: 2px solid var(--indigo); outline-offset: 3px; border-radius: 4px; }
   a.brand-home {
     display: inline-block; color: inherit; text-decoration: none; line-height: 0; border-radius: 6px;
   }
   a.brand-home:focus-visible { outline: 2px solid var(--indigo); outline-offset: 3px; }
   .role-badge {
-    display: inline-block; margin-top: 10px; padding: 3px 10px; border-radius: 999px;
+    display: inline-block; margin-top: 0; padding: 3px 10px; border-radius: 999px;
     background: rgba(86,53,251,0.16); color: #c4b6ff; font-size: 0.72em; font-weight: 700;
     letter-spacing: 0.02em;
   }
@@ -58,8 +65,23 @@
   .page { display: none; min-width: 0; }
   .page.active { display: block; }
   .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
-  /* The experiments title follows the sites card. */
-  #page-home > .page-head { margin-top: 28px; }
+  .home-alerts {
+    border: 1px solid var(--border); background: var(--card); border-radius: var(--radius);
+    padding: 4px 14px; margin: 0 0 18px;
+  }
+  .section-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; }
+  button.section-link {
+    background: none; border: none; color: var(--text-muted); padding: 0; margin: 0;
+    font-weight: 650; font-size: 0.9em; min-height: 32px;
+  }
+  button.section-link:hover { background: none; color: #c4b6ff; }
+  details.snippet-traffic.card { padding: 0; overflow: hidden; margin-top: 14px; }
+  details.snippet-traffic > summary {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap;
+    background: transparent; font-size: 1.05em; padding: 16px 18px;
+  }
+  details.snippet-traffic > summary .hint { font-weight: 500; margin: 0; text-align: right; flex: 1 1 12rem; }
+  details.snippet-traffic .accordion-body { padding: 0 18px 16px; }
   .page-actions, .header-actions, .wizard-actions .right, .inline-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
   label { margin-top: 14px; }
@@ -501,6 +523,7 @@
     .sidebar-nav .nav-group { flex-direction: row; align-items: center; flex: 0 0 auto; }
     .sidebar-nav .nav-heading { margin: 0 2px 0 12px; align-self: center; white-space: nowrap; }
     .sidebar-nav .nav-item { width: auto; flex: 0 0 auto; min-height: 40px; white-space: nowrap; }
+    button.section-link { min-height: 44px; }
     .audit-filters, .users-filters { grid-template-columns: 1fr; }
     .users-actions { width: 100%; }
     .users-actions button { min-height: 44px; flex: 1 1 calc(50% - 6px); }
@@ -672,33 +695,20 @@
       <a class="brand-home" id="brand-home" href="#home" data-go="#home" aria-label="pivitlab home">
         <span class="brand-logo" role="img" aria-label="pivitlab" aria-hidden="true"></span>
       </a>
-      <span id="role-badge" class="role-badge" hidden></span>
+      <div class="brand-meta">
+        <span id="role-badge" class="role-badge" hidden></span>
+        <a class="account-link" href="#account">Account</a>
+      </div>
     </div>
     <nav class="sidebar-nav" aria-label="Dashboard">
-      <button type="button" class="nav-item active" id="nav-page-home" data-go="#home" aria-current="page">Home</button>
-      <div class="nav-group">
-        <h2 class="nav-heading">Experiments</h2>
-        <button type="button" class="nav-item" id="nav-page-integrations" data-go="#integrations">Integrations</button>
-        <button type="button" class="nav-item" id="nav-page-create" data-go="#create">Create experiment</button>
-        <button type="button" class="nav-item" id="nav-page-preview" data-go="#preview">Preview &amp; manage</button>
-        <button type="button" class="nav-item" id="nav-page-status" data-go="#status">Start &amp; pause</button>
-      </div>
-      <div class="nav-group">
-        <h2 class="nav-heading">Insights</h2>
-        <button type="button" class="nav-item" id="nav-page-signals" data-go="#signals">Signals</button>
-      </div>
-      <div class="nav-group" id="nav-group-profile">
-        <h2 class="nav-heading">Profile</h2>
-        <button type="button" class="nav-item" id="nav-page-audit" data-go="#audit">Audit log</button>
-        <button type="button" class="nav-item" id="nav-page-team" data-go="#team" hidden>Team</button>
-        <button type="button" class="nav-item" id="nav-page-users" data-go="#users" hidden>Users</button>
-      </div>
+      <button type="button" class="nav-item active" id="nav-page-home" data-go="#home" aria-current="page">Experiments</button>
+      <button type="button" class="nav-item" id="nav-page-sites" data-go="#sites">Sites</button>
+      <button type="button" class="nav-item" id="nav-page-team" data-go="#team" hidden>Team</button>
     </nav>
     <div class="sidebar-foot">
       <a class="nav-item" href="/help.html">Help</a>
       <a class="nav-item" href="/privacy">Privacy</a>
       <a class="nav-item" href="/terms">Terms</a>
-      <button type="button" class="nav-item" id="logout-all">Sign out everywhere</button>
       <button type="button" class="nav-item" onclick="logout()">Log out</button>
     </div>
   </aside>
@@ -724,6 +734,33 @@
       <div id="unverified-banner" class="banner" hidden>We have not seen the snippet on your site yet. You can build a test, and you can start it once the check ticks.</div>
       <div id="member-view-only" class="banner" hidden>You have view-only access. Ask an Owner to make changes.</div>
       <p id="no-site-access" class="hint" hidden>You don't have a site yet. Ask the owner to give you access.</p>
+      <div class="page-head" id="home-experiments-head" data-home-main>
+        <div>
+          <h1>Experiments</h1>
+          <p class="hint" style="margin:4px 0 0;">Open a test for variants, goals and results. New tests stay draft until you start them.</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn-ghost" id="viewers-btn" onclick="openClientsModal()">Viewers</button>
+          <button type="button" class="btn-ghost" data-snippet-toggle>Copy snippet</button>
+          <button type="button" id="new-experiment-btn" onclick="startNewExperiment()">New experiment</button>
+        </div>
+      </div>
+      <div id="home-alerts" class="home-alerts" data-home-main hidden>
+        <p class="hint" id="home-alerts-note">A viewer asked you to look at a test, or an email was not sent. Marking a review seen does not stop the test or reveal a result. Dismiss a notice once you have seen it.</p>
+        <div id="review-requests-list"></div>
+        <div id="owner-notices-list"></div>
+      </div>
+      <div class="card" id="home-list-card" data-home-main>
+        <p id="exp-list-msg" class="hint">Loading…</p>
+        <table id="exp-list-table" class="table-cards">
+          <thead>
+            <tr>
+              <th>Name</th><th>Status</th><th>Split</th><th>URL match</th><th>Viewer</th><th>Variants</th><th>Signal</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="exp-list-body"></tbody>
+        </table>
+      </div>
       <div class="card" id="first-run" data-home-main hidden>
         <div class="first-run-head">
           <div>
@@ -818,6 +855,10 @@
       </div>
       <div class="card" id="sites-card" data-home-main>
         <h2>Sites</h2>
+        <p class="section-links">
+          <button type="button" class="section-link" id="nav-page-signals" data-go="#signals" data-link="signals">Signals</button>
+          <button type="button" class="section-link" id="nav-page-integrations" data-go="#integrations" data-link="integrations">Integrations</button>
+        </p>
         <p class="hint" style="margin-top:0;">Each site has its own snippet. pivitlab only runs a test on the domains you add here. www, https:// and a trailing path are saved as the bare domain. Edit changes the name and the website. Remove asks you to confirm first.</p>
         <p class="hint" id="sites-signals-help"></p>
         <p class="hint" id="sites-signals-agency" hidden></p>
@@ -830,77 +871,23 @@
           <p id="sites-add-warning" class="banner" role="status" hidden></p>
         </form>
       </div>
-      <div class="card" id="review-requests-card" data-home-main hidden>
-        <h2>Review requests</h2>
-        <p class="hint" style="margin-top:0;">A viewer asked you to look at a test. You decide whether to stop. Marking it seen does not stop the test or reveal a result.</p>
-        <div id="review-requests-list"></div>
-      </div>
-      <div class="card" id="owner-notices-card" data-home-main hidden>
-        <h2>Notices</h2>
-        <p class="hint" style="margin-top:0;">Shown here when an email was not sent. Dismiss a notice once you have seen it.</p>
-        <div id="owner-notices-list"></div>
-      </div>
-      <div class="page-head" id="home-experiments-head" data-home-main>
-        <div>
-          <h1>Experiments</h1>
-          <p class="hint" style="margin:4px 0 0;">Open a test for variants, goals and results. New tests stay draft until you start them.</p>
+      <details class="card snippet-traffic" id="host-hits-card" data-home-main>
+        <summary>
+          <span>Snippet traffic</span>
+          <span class="hint" id="host-hits-summary"></span>
+        </summary>
+        <div class="accordion-body">
+          <p class="hint" style="margin-top:0;">Hits to the snippet and the public API over the last 30 days, by the host that was called and the customer site that sent them. Health checks are not counted. Test traffic is not counted from now on.</p>
+          <p id="host-hits-exclusions" class="hint"></p>
+          <p id="host-hits-msg" class="hint">Loading…</p>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Snippet traffic by host (scrolls sideways)">
+            <table id="host-hits-table" style="display:none">
+              <thead><tr><th>Day</th><th>API host</th><th>Customer site</th><th class="num">Hits</th></tr></thead>
+              <tbody id="host-hits-body"></tbody>
+            </table>
+          </div>
         </div>
-        <div class="page-actions">
-          <button type="button" class="btn-ghost" id="viewers-btn" onclick="openClientsModal()">Viewers</button>
-          <button type="button" class="btn-ghost" data-snippet-toggle>Copy snippet</button>
-          <button type="button" id="new-experiment-btn" onclick="startNewExperiment()">New experiment</button>
-        </div>
-      </div>
-      <div class="card" id="home-list-card" data-home-main>
-        <p id="exp-list-msg" class="hint">Loading…</p>
-        <table id="exp-list-table" class="table-cards">
-          <thead>
-            <tr>
-              <th>Name</th><th>Status</th><th>Split</th><th>URL match</th><th>Viewer</th><th>Variants</th><th>Signal</th><th></th>
-            </tr>
-          </thead>
-          <tbody id="exp-list-body"></tbody>
-        </table>
-      </div>
-      <div class="card" id="host-hits-card" data-home-main>
-        <h2>Snippet traffic</h2>
-        <p class="hint" style="margin-top:0;">Hits to the snippet and the public API over the last 30 days, by the host that was called and the customer site that sent them. Health checks are not counted. Test traffic is not counted from now on.</p>
-        <p id="host-hits-exclusions" class="hint"></p>
-        <p id="host-hits-summary" class="hint"></p>
-        <p id="host-hits-msg" class="hint">Loading…</p>
-        <div class="table-scroll" tabindex="0" role="region" aria-label="Snippet traffic by host (scrolls sideways)">
-          <table id="host-hits-table" style="display:none">
-            <thead><tr><th>Day</th><th>API host</th><th>Customer site</th><th class="num">Hits</th></tr></thead>
-            <tbody id="host-hits-body"></tbody>
-          </table>
-        </div>
-      </div>
-      <div class="card" id="invite-card" hidden>
-        <h2>Invite codes</h2>
-        <p class="hint" style="margin-top:0;">Invite-only. A code works once, lasts 14 days, and is shown only when you create it.</p>
-        <label for="invite-note">Note (optional)</label>
-        <input id="invite-note" maxlength="200" placeholder="Who this is for">
-        <button type="button" id="invite-create" style="margin-top:10px;">Create invite code</button>
-        <p id="invite-fresh" class="ok-msg" hidden></p>
-        <p id="invite-error" class="error-msg"></p>
-        <div class="table-scroll" style="margin-top:12px;">
-          <table>
-            <thead><tr><th>Code</th><th>Note</th><th>Expires</th><th>Status</th><th></th></tr></thead>
-            <tbody id="invite-body"></tbody>
-          </table>
-        </div>
-        <h2 style="margin-top:28px">Access requests</h2>
-        <p id="access-requests-flag" class="hint" style="margin-top:0;">From the public landing page. Create an invite code to reply.</p>
-        <p id="access-requests-empty" class="hint">No requests yet.</p>
-        <div class="table-scroll" id="access-requests-wrap" hidden>
-          <table>
-            <thead><tr><th>Name</th><th>Email</th><th>Website</th><th>When</th><th></th></tr></thead>
-            <tbody id="access-requests-body"></tbody>
-          </table>
-        </div>
-        <p id="access-requests-fresh" class="ok-msg" hidden></p>
-        <p id="access-requests-error" class="error-msg"></p>
-      </div>
+      </details>
       <div class="card" id="ga4-admin-card" hidden>
         <h2>Send to GA4</h2>
         <p class="hint" id="ga4-uptake" style="margin-top:0;"></p>
@@ -915,6 +902,10 @@
         <div>
           <h1>Integrations</h1>
           <p class="hint" style="margin:4px 0 0;">Set up Send to GA4 and dataLayer events once for each site. Each experiment can turn them off.</p>
+          <p class="section-links">
+            <button type="button" class="section-link" data-go="#sites">Sites</button>
+            <button type="button" class="section-link" data-go="#signals" data-link="signals">Signals</button>
+          </p>
         </div>
       </div>
       <p id="integrations-readonly" class="banner" hidden>You have view-only access. Ask an Owner to make changes.</p>
@@ -946,6 +937,10 @@
         <div>
           <h1>Signals</h1>
           <p class="hint" style="margin:4px 0 0;">Visits for one site. Last 7 days or last 30 days.</p>
+          <p class="section-links">
+            <button type="button" class="section-link" data-go="#sites">Sites</button>
+            <button type="button" class="section-link" data-go="#integrations" data-link="integrations">Integrations</button>
+          </p>
         </div>
       </div>
       <div class="card">
@@ -983,7 +978,7 @@
             </div>
           </div>
         </div>
-        <p id="signals-empty" class="hint">No site yet. Add one on Home.</p>
+        <p id="signals-empty" class="hint">No site yet. Add one under Sites.</p>
         <p id="signals-error" class="error-msg"></p>
       </div>
     </div>
@@ -1177,6 +1172,10 @@
         <div>
           <h1>Audit log</h1>
           <p class="hint" style="margin:4px 0 0;">What happened in this agency in pivitlab. Newest first. Only an owner of this agency can see these events.</p>
+          <p class="section-links">
+            <button type="button" class="section-link" data-go="#team" data-link="team">Team</button>
+            <button type="button" class="section-link" data-go="#users" data-link="users" hidden>Users</button>
+          </p>
         </div>
       </div>
       <section class="card">
@@ -1226,6 +1225,10 @@
         <div>
           <h1>Team</h1>
           <p class="hint" style="margin:4px 0 0;">Everyone in this agency. Owners and Members sign in by email. Viewers use a username and password.</p>
+          <p class="section-links">
+            <button type="button" class="section-link" id="nav-page-audit" data-go="#audit" data-link="audit">Audit log</button>
+            <button type="button" class="section-link" id="nav-page-users" data-go="#users" hidden data-link="users">Users</button>
+          </p>
         </div>
       </div>
       <p id="team-denied" class="hint" hidden></p>
@@ -1334,6 +1337,10 @@
         <div>
           <h1>Users</h1>
           <p class="hint" style="margin:4px 0 0;">Everyone in pivitlab, across every agency. Archived people stay hidden until you show them. Delete is only for someone already suspended or archived, and you have to type their email or username.</p>
+          <p class="section-links">
+            <button type="button" class="section-link" data-go="#team" data-link="team">Team</button>
+            <button type="button" class="section-link" data-go="#audit" data-link="audit">Audit log</button>
+          </p>
         </div>
       </div>
       <p id="users-denied" class="hint" hidden></p>
@@ -1413,6 +1420,45 @@
           </table>
         </div>
       </section>
+      <div class="card" id="invite-card" hidden>
+        <h2>Invite codes</h2>
+        <p class="hint" style="margin-top:0;">Invite-only. A code works once, lasts 14 days, and is shown only when you create it.</p>
+        <label for="invite-note">Note (optional)</label>
+        <input id="invite-note" maxlength="200" placeholder="Who this is for">
+        <button type="button" id="invite-create" style="margin-top:10px;">Create invite code</button>
+        <p id="invite-fresh" class="ok-msg" hidden></p>
+        <p id="invite-error" class="error-msg"></p>
+        <div class="table-scroll" style="margin-top:12px;">
+          <table>
+            <thead><tr><th>Code</th><th>Note</th><th>Expires</th><th>Status</th><th></th></tr></thead>
+            <tbody id="invite-body"></tbody>
+          </table>
+        </div>
+        <h2 style="margin-top:28px">Access requests</h2>
+        <p id="access-requests-flag" class="hint" style="margin-top:0;">From the public landing page. Create an invite code to reply.</p>
+        <p id="access-requests-empty" class="hint">No requests yet.</p>
+        <div class="table-scroll" id="access-requests-wrap" hidden>
+          <table>
+            <thead><tr><th>Name</th><th>Email</th><th>Website</th><th>When</th><th></th></tr></thead>
+            <tbody id="access-requests-body"></tbody>
+          </table>
+        </div>
+        <p id="access-requests-fresh" class="ok-msg" hidden></p>
+        <p id="access-requests-error" class="error-msg"></p>
+      </div>
+    </div>
+
+    <div id="page-account" class="page">
+      <div class="page-head">
+        <div>
+          <h1>Account</h1>
+          <p class="hint" style="margin:4px 0 0;">Sign out everywhere ends your other pivitlab sessions. This browser stays signed in. Log out, in the sidebar, ends this one.</p>
+        </div>
+      </div>
+      <section class="card">
+        <h2>Sessions</h2>
+        <button type="button" id="logout-all">Sign out everywhere</button>
+      </section>
     </div>
   </div>
 </div>
@@ -1429,6 +1475,18 @@
   }
   placeSidebarFoot();
   if (narrow.addEventListener) narrow.addEventListener('change', placeSidebarFoot);
+  var traffic = document.getElementById('host-hits-card');
+  if (traffic) {
+    try {
+      if (localStorage.getItem('pivitlab-snippet-traffic') === 'open') traffic.open = true;
+    } catch (err) { /* private mode */ }
+    traffic.addEventListener('toggle', function () {
+      try {
+        if (traffic.open) localStorage.setItem('pivitlab-snippet-traffic', 'open');
+        else localStorage.removeItem('pivitlab-snippet-traffic');
+      } catch (err) { /* private mode */ }
+    });
+  }
 })();
 </script>
 
@@ -1705,6 +1763,23 @@ function applyNavHidden(id, hidden) {
   if (el) el.hidden = hidden;
 }
 
+function paintSectionLinks() {
+  const me = sessionMe || {};
+  const kind = UI.collaboratorKind(me);
+  const show = {
+    signals: kind !== 'none',
+    integrations: !kind,
+    audit: !kind,
+    users: UI.canOpenUsers(me),
+    team: UI.canOpenTeam(me),
+  };
+  document.querySelectorAll('[data-link]').forEach((el) => {
+    const key = el.getAttribute('data-link');
+    if (!Object.prototype.hasOwnProperty.call(show, key)) return;
+    el.hidden = !show[key];
+  });
+}
+
 function hideEmptyNavGroups() {
   document.querySelectorAll('.sidebar-nav .nav-group').forEach((group) => {
     const items = group.querySelectorAll('.nav-item');
@@ -1749,28 +1824,18 @@ function applySessionChrome() {
   if (kind) {
     const labels = UI.visibleNav(me) || [];
     const nav = {
-      'nav-page-home': 'Home',
-      'nav-page-integrations': 'Integrations',
-      'nav-page-create': 'Create experiment',
-      'nav-page-preview': 'Preview & manage',
-      'nav-page-status': 'Start & pause',
-      'nav-page-signals': 'Signals',
-      'nav-page-audit': 'Audit log',
+      'nav-page-home': 'Experiments',
+      'nav-page-sites': 'Sites',
       'nav-page-team': 'Team',
-      'nav-page-users': 'Users',
     };
     Object.keys(nav).forEach((id) => applyNavHidden(id, labels.indexOf(nav[id]) === -1));
   } else {
     applyNavHidden('nav-page-home', false);
-    applyNavHidden('nav-page-integrations', false);
-    applyNavHidden('nav-page-preview', false);
-    applyNavHidden('nav-page-status', false);
-    applyNavHidden('nav-page-signals', false);
-    applyNavHidden('nav-page-audit', false);
-    applyNavHidden('nav-page-users', !UI.canOpenUsers(me));
-    applyNavHidden('nav-page-team', !UI.canOpenTeam(me));
-    applyNavHidden('nav-page-create', !canChange);
+    applyNavHidden('nav-page-sites', false);
+    // Audit log and Users sit under Team, so the item stays for a support view too.
+    applyNavHidden('nav-page-team', false);
   }
+  paintSectionLinks();
   hideEmptyNavGroups();
   const newExperiment = document.getElementById('new-experiment-btn');
   if (newExperiment) newExperiment.hidden = !UI.canCreateExperiment(me);
@@ -1806,14 +1871,10 @@ function applySessionChrome() {
   }
   const viewing = !!(me.view_as && me.view_as.id);
   const bar = document.getElementById('view-as-bar');
+  // Invite codes and landing-page access requests live on Users. A support
+  // view cannot open that page, so the card stays hidden here too.
   const invite = document.getElementById('invite-card');
-  // Invite codes stay off Home, including Create invite code on an access
-  // request. Those requests are approved onto a site from Team. An outstanding
-  // code still opens /signup.html and creates an agency. To show this card
-  // again for a platform admin who is not in a support view, set
-  // invite.hidden = !(me.superadmin && !viewing) and call loadInvites() and
-  // loadAccessRequests() in the superadmin branch below.
-  if (invite) invite.hidden = true;
+  if (invite && !UI.canOpenUsers(me)) invite.hidden = true;
   const ga4Admin = document.getElementById('ga4-admin-card');
   if (ga4Admin) ga4Admin.hidden = !(me.superadmin && !viewing);
   const select = document.getElementById('view-as-select');
@@ -2056,7 +2117,7 @@ function paintTeamSites() {
   const box = document.getElementById('team-sites');
   if (!box) return;
   if (!accountSites.length) {
-    box.innerHTML = '<legend>Sites</legend><p class="hint">Add a site on Home before you invite someone.</p>';
+    box.innerHTML = '<legend>Sites</legend><p class="hint">Add a site under Sites before you invite someone.</p>';
     return;
   }
   box.innerHTML = '<legend>Sites</legend>' + accountSites.map((site) => {
@@ -2067,7 +2128,7 @@ function paintTeamSites() {
 }
 
 function teamSiteOptions() {
-  if (!accountSites.length) return '<option value="">Add a site on Home first</option>';
+  if (!accountSites.length) return '<option value="">Add a site under Sites first</option>';
   return accountSites.map((site) => {
     const label = domainLabel(site) || site.name || 'Site';
     return `<option value="${UI.escapeHtml(site.id)}">${UI.escapeHtml(label)}</option>`;
@@ -2719,7 +2780,7 @@ function paintIntegrations(sites) {
   if (!list) return;
   const rows = sites || [];
   if (!rows.length) {
-    list.innerHTML = '<p class="hint">No site yet. Add one on Home, then come back here.</p>';
+    list.innerHTML = '<p class="hint">No site yet. Add one under Sites, then come back here.</p>';
     return;
   }
   const readOnly = !agencyCanChange();
@@ -3027,16 +3088,26 @@ function go(hash) {
 }
 
 function showPage(id) {
-  ['page-home', 'page-signals', 'page-integrations', 'page-detail', 'page-create', 'page-preview', 'page-status', 'page-audit', 'page-team', 'page-users'].forEach((pageId) => {
+  ['page-home', 'page-signals', 'page-integrations', 'page-detail', 'page-create', 'page-preview', 'page-status', 'page-audit', 'page-team', 'page-users', 'page-account'].forEach((pageId) => {
     document.getElementById(pageId).classList.toggle('active', pageId === id);
   });
 }
 
 function setNav(activeId) {
-  ['page-home', 'page-signals', 'page-integrations', 'page-create', 'page-preview', 'page-status', 'page-audit', 'page-team', 'page-users'].forEach((id) => {
+  const parent = {
+    'page-signals': 'page-sites',
+    'page-integrations': 'page-sites',
+    'page-create': 'page-home',
+    'page-preview': 'page-home',
+    'page-status': 'page-home',
+    'page-audit': 'page-team',
+    'page-users': 'page-team',
+  };
+  const shown = parent[activeId] || activeId;
+  ['page-home', 'page-sites', 'page-team'].forEach((id) => {
     const el = document.getElementById('nav-' + id);
     if (!el) return;
-    const on = id === activeId;
+    const on = id === shown;
     el.classList.toggle('active', on);
     if (on) el.setAttribute('aria-current', 'page');
     else el.removeAttribute('aria-current');
@@ -3048,25 +3119,7 @@ function setTitle(text) {
 }
 
 function collaboratorBlocked(hash) {
-  const kind = UI.collaboratorKind(sessionMe);
-  if (!kind) return false;
-  if (kind === 'none') return hash !== '#home';
-  if (/^#experiment\//i.test(hash)) return false;
-  const labels = UI.visibleNav(sessionMe) || [];
-  if (UI.auditRoute(hash)) return labels.indexOf('Audit log') === -1;
-  if (UI.teamRoute(hash)) return labels.indexOf('Team') === -1;
-  if (UI.usersRoute(hash)) return labels.indexOf('Users') === -1;
-  const pages = {
-    '#home': 'Home',
-    '#integrations': 'Integrations',
-    '#create': 'Create experiment',
-    '#preview': 'Preview & manage',
-    '#status': 'Start & pause',
-    '#signals': 'Signals',
-  };
-  const label = pages[hash];
-  if (!label) return false;
-  return labels.indexOf(label) === -1;
+  return !UI.allowedHash(sessionMe, hash);
 }
 
 async function applyRoute() {
@@ -3120,6 +3173,22 @@ async function applyRoute() {
     setNav('page-signals');
     setTitle('pivitlab — Signals');
     await loadSignals(token);
+    return;
+  }
+  if (hash === '#sites') {
+    showPage('page-home');
+    setNav('page-sites');
+    setTitle('pivitlab — Sites');
+    loadExperimentList();
+    loadHostHits();
+    const sitesCard = document.getElementById('sites-card');
+    if (sitesCard && sitesCard.scrollIntoView) sitesCard.scrollIntoView({ block: 'start' });
+    return;
+  }
+  if (hash === '#account') {
+    showPage('page-account');
+    setNav('page-account');
+    setTitle('pivitlab — Account');
     return;
   }
   if (hash === '#create' && !UI.canCreateExperiment(sessionMe)) {
@@ -3198,7 +3267,7 @@ function startNewExperiment() {
   go('#create');
 }
 
-document.querySelector('.sidebar').addEventListener('click', (e) => {
+document.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-go]');
   if (!btn) return;
   if (btn.dataset.go === '#create') {
@@ -3541,38 +3610,49 @@ function fillSignals(experiments) {
   });
 }
 
-async function loadReviewRequests() {
-  const card = document.getElementById('review-requests-card');
-  const list = document.getElementById('review-requests-list');
-  if (!card || !list) return;
-  const result = await callApi('/api/review-requests', { headers: authHeaders() });
-  if (!result.ok || !result.data || !result.data.requests || !result.data.requests.length) {
-    card.hidden = true;
-    list.innerHTML = '';
+function syncHomeAlerts() {
+  const strip = document.getElementById('home-alerts');
+  if (!strip) return;
+  if (UI.collaboratorKind(sessionMe) === 'none') {
+    strip.hidden = true;
     return;
   }
-  card.hidden = false;
+  const reviews = document.getElementById('review-requests-list');
+  const notices = document.getElementById('owner-notices-list');
+  const pending = (reviews && reviews.children.length > 0) || (notices && notices.children.length > 0);
+  strip.hidden = !pending;
+}
+
+async function loadReviewRequests() {
+  const list = document.getElementById('review-requests-list');
+  if (!list) return;
+  const result = await callApi('/api/review-requests', { headers: authHeaders() });
+  if (!result.ok || !result.data || !result.data.requests || !result.data.requests.length) {
+    list.innerHTML = '';
+    syncHomeAlerts();
+    return;
+  }
   list.innerHTML = result.data.requests.map((row) => `<div class="activity-row">
       <span><strong>${UI.escapeHtml(row.client_name || 'A viewer')}</strong> asked for a review of <button type="button" class="name-btn" data-open="${row.experiment_id}">${UI.escapeHtml(row.experiment_name || 'a test')}</button><span class="hint"> · ${UI.escapeHtml(row.requested_label || '')}</span></span>
       ${agencyCanChange() ? `<button type="button" class="btn-ghost" data-review-seen="${row.id}">Seen</button>` : ''}
     </div>`).join('');
+  syncHomeAlerts();
 }
 
 async function loadOwnerNotices() {
-  const card = document.getElementById('owner-notices-card');
   const list = document.getElementById('owner-notices-list');
-  if (!card || !list) return;
+  if (!list) return;
   const result = await callApi('/api/notices', { headers: authHeaders() });
   if (!result.ok || !result.data || !result.data.notices || !result.data.notices.length) {
-    card.hidden = true;
     list.innerHTML = '';
+    syncHomeAlerts();
     return;
   }
-  card.hidden = false;
   list.innerHTML = result.data.notices.map((row) => `<div class="activity-row">
       <span><strong>${UI.escapeHtml(row.title || 'Notice')}</strong> ${UI.escapeHtml(row.body || '')}<span class="hint"> · ${UI.escapeHtml(row.created_label || '')}</span></span>
       ${agencyCanChange() ? `<button type="button" class="btn-ghost" data-notice-read="${row.id}">Dismiss</button>` : ''}
     </div>`).join('');
+  syncHomeAlerts();
 }
 
 document.getElementById('owner-notices-list').addEventListener('click', async (event) => {
@@ -8352,7 +8432,7 @@ async function loadSignals(routeTokenNow) {
   if (!site) {
     if (empty) {
       empty.hidden = false;
-      empty.textContent = 'No site yet. Add one on Home.';
+      empty.textContent = 'No site yet. Add one under Sites.';
     }
     if (main) main.hidden = true;
     return;
@@ -8869,6 +8949,12 @@ function setUsersAccess(open) {
   }
   if (panel) panel.hidden = !open;
   if (agencies) agencies.hidden = !open;
+  const invite = document.getElementById('invite-card');
+  if (invite) invite.hidden = open === false;
+  if (open) {
+    loadInvites();
+    loadAccessRequests();
+  }
 }
 
 async function loadUsers(token) {

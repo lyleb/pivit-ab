@@ -111,6 +111,6 @@ for (const phrase of [
 assert.ok(!dashboard.includes('Another account has also added'));
 assert.ok(!dashboard.includes('normalized'));
 assert.ok(dashboard.includes('pivitlab'));
-assert.ok(!/behaviour|color|favorite/.test(dashboard.slice(dashboard.indexOf('id="sites-card"'), dashboard.indexOf('id="review-requests-card"'))));
+assert.ok(!/behaviour|color|favorite/.test(dashboard.slice(dashboard.indexOf('id="sites-card"'), dashboard.indexOf('id="host-hits-card"'))));
 
 console.log('site-domain tests passed');

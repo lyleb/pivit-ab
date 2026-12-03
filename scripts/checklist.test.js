@@ -55,7 +55,7 @@ assert.strictEqual(ui.previewExampleUrl('example.co.uk/"><script>'), 'https://ex
 
 const dashboard = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
 const cardStart = dashboard.indexOf('id="first-run"');
-const cardEnd = dashboard.indexOf('id="review-requests-card"');
+const cardEnd = dashboard.indexOf('id="sites-card"');
 assert.ok(cardStart > 0 && cardEnd > cardStart);
 const card = dashboard.slice(cardStart, cardEnd);
 for (const phrase of [
