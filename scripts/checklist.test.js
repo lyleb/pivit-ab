@@ -80,7 +80,7 @@ for (const phrase of [
   '/api/setup/dismiss',
   'checklist.complete === true',
   'id="first-run-phone"',
-  'Only available on desktop',
+  'data-desktop-only="The getting-started checklist"',
 ]) {
   assert.ok(dashboard.includes(phrase), phrase);
 }
@@ -93,7 +93,7 @@ assert.ok(!card.includes('class="setup-num"'));
 assert.ok(card.includes('id="first-run-bar"'));
 assert.ok(card.includes('first-run-steps'));
 assert.ok(dashboard.includes('#first-run { display: none !important; }'));
-assert.ok(dashboard.includes('#first-run:not([hidden]) + #first-run-phone { display: block; }'));
+assert.ok(dashboard.includes('#first-run:not([hidden]) + #first-run-phone { display: flex; }'));
 ['step-site', 'step-snippet', 'step-test', 'step-preview', 'step-start'].forEach((id) => {
   const open = card.indexOf('id="' + id + '"');
   const close = card.indexOf('</li>', open);

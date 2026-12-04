@@ -382,8 +382,13 @@ async function main() {
     await setWidth(cdp, sessionId, 412);
     for (const [hash, pageId] of [['#integrations', 'page-integrations'], ['#team', 'page-team'], ['#users', 'page-users']]) {
       const view = await phoneOnly(cdp, sessionId, hash, pageId);
-      assert.strictEqual(view.note, 'Only available on desktop', hash);
-      assert.strictEqual(view.noteDisplay, 'block', hash);
+      const expected = {
+        '#integrations': 'Setting up integrations is available on desktop.',
+        '#team': 'Managing team members and roles is available on desktop.',
+        '#users': 'Managing users across agencies is available on desktop.',
+      };
+      assert.strictEqual(view.note, expected[hash], hash);
+      assert.strictEqual(view.noteDisplay, 'flex', hash);
       assert.strictEqual(view.restHidden, true, hash);
     }
     console.log('site-row layout tests passed');
