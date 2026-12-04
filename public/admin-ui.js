@@ -604,6 +604,42 @@
     return !!matches && stored !== '1';
   }
 
+  // Phones, about 720px and under, keep a short list of jobs. Anything else
+  // is one line, not a second app. `matches` is that media query.
+  const PHONE_BASICS_QUERY = '(max-width: 720px)';
+  const DESKTOP_ONLY_NOTE = 'Only available on desktop';
+
+  function phoneBasicsQuery() {
+    return PHONE_BASICS_QUERY;
+  }
+
+  function isPhoneBasics(matches) {
+    return matches === true;
+  }
+
+  function phoneDesktopRoute(hash) {
+    const text = String(hash || '');
+    const base = text.split('?')[0];
+    if (base === '#create' || base === '#preview' || base === '#integrations') return true;
+    if (auditRoute(text) || teamRoute(text) || usersRoute(text)) return true;
+    return false;
+  }
+
+  const PHONE_DESKTOP_ACTIONS = {
+    'edit-basics': true,
+    preview: true,
+    'preview-variant': true,
+    'make-edits': true,
+    'archive-experiment': true,
+    'delete-experiment': true,
+    'reveal-early': true,
+    'test-traffic': true,
+  };
+
+  function phoneDesktopAction(action) {
+    return PHONE_DESKTOP_ACTIONS[action] === true;
+  }
+
   const DEMO_RUNTIME_NOTE = 'The 14-day minimum runtime is skipped because this is a demo test. That is only allowed for a demo test. A live test still waits at least 14 days.';
 
   function isDemoTest(experiment) {
@@ -1973,6 +2009,12 @@
     clientLoginUrl,
     previewExampleUrl,
     shouldShowSignpost,
+    PHONE_BASICS_QUERY,
+    DESKTOP_ONLY_NOTE,
+    phoneBasicsQuery,
+    isPhoneBasics,
+    phoneDesktopRoute,
+    phoneDesktopAction,
     isDemoTest,
     demoBadgeHtml,
     splitPillHtml,
