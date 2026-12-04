@@ -64,6 +64,8 @@
   .main-area { flex: 1; min-width: 0; padding: 28px 36px 80px; }
   .page { display: none; min-width: 0; }
   .page.active { display: block; }
+  /* Programmatic focus on a route change. The heading is not in the tab order. */
+  .page h1[tabindex="-1"]:focus { outline: none; }
   .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
   .home-alerts {
     border: 1px solid var(--border); background: var(--card); border-radius: var(--radius);
@@ -318,6 +320,15 @@
   .step-pill.done { color: #d5d8e6; }
   .step-pill.done .step-num { background: #14382f; color: var(--mint); }
   .wizard-card { max-width: 720px; }
+  .wizard-primary {
+    display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 12px 16px; align-items: start;
+  }
+  .wizard-primary label { margin-top: 0; }
+  .wizard-primary .site-picker { margin: 0; }
+  .wizard-primary .site-picker select { max-width: none; }
+  .wizard-installed { margin: 0 0 12px; }
+  .wizard-advanced .accordion-body > label:first-child { margin-top: 0; }
   .wizard-actions { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-top: 22px; }
   .summary dt { color: var(--text-muted); font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 14px; }
   .summary dd { margin: 3px 0 0; font-weight: 650; }
@@ -796,7 +807,7 @@
       <p id="no-site-access" class="hint" hidden>You don't have a site yet. Ask the owner to give you access.</p>
       <div class="page-head" id="home-experiments-head" data-home-main>
         <div>
-          <h1>Experiments</h1>
+          <h1 tabindex="-1">Experiments</h1>
           <p class="hint" style="margin:4px 0 0;">Open a test for variants, goals and results. New tests stay draft until you start them.</p>
         </div>
         <div class="page-actions">
@@ -964,7 +975,7 @@
       <p class="phone-only-note" role="note">Only available on desktop</p>
       <div class="page-head">
         <div>
-          <h1>Integrations</h1>
+          <h1 tabindex="-1">Integrations</h1>
           <p class="hint" style="margin:4px 0 0;">Set up Send to GA4 and dataLayer events once for each site. Each experiment can turn them off.</p>
           <p class="section-links">
             <button type="button" class="section-link" data-go="#sites">Sites</button>
@@ -999,7 +1010,7 @@
     <div id="page-signals" class="page">
       <div class="page-head">
         <div>
-          <h1>Signals</h1>
+          <h1 tabindex="-1">Signals</h1>
           <p class="hint" style="margin:4px 0 0;">Visits for one site. Last 7 days or last 30 days.</p>
           <p class="section-links">
             <button type="button" class="section-link" data-go="#sites">Sites</button>
@@ -1056,32 +1067,42 @@
       <p class="phone-only-note" role="note">Only available on desktop</p>
       <div class="page-head">
         <div>
-          <h1>Create experiment</h1>
-          <p class="hint" style="margin:4px 0 0;">Guided setup — finish with the install snippet, then start when ready. <a href="/help.html#your-first-test">Your first test</a> is the same path, with a worked example.</p>
+          <h1 tabindex="-1">Create experiment</h1>
+          <p class="hint" style="margin:4px 0 0;">Name the test and the page it runs on. <a href="/help.html#your-first-test">Your first test</a> walks through one change.</p>
         </div>
       </div>
       <div class="steps" id="wizard-steps"></div>
+      <p id="wizard-snippet-installed" class="wizard-installed" hidden>
+        <button type="button" class="linkish" id="wizard-snippet-installed-btn" aria-haspopup="dialog">Snippet installed ✓</button>
+      </p>
       <div class="card wizard-card" id="wizard-card">
-        <div id="wizard-site-wrap" class="site-picker" hidden>
-          <label for="wizard-site">Site</label>
-          <select id="wizard-site">
-            <option value="">Choose a site</option>
-          </select>
-          <p class="hint">This agency has more than one site. Choose one for this test. pivitlab does not pick a site for you. The snippet and the goals stay with the site you choose, and pivitlab remembers that choice afterwards.</p>
-        </div>
         <p id="wizard-domain-warning" class="banner" role="status" hidden></p>
         <p id="wizard-site-mismatch" class="banner" role="status" hidden></p>
         <div id="wizard-step-1" class="wizard-step">
-          <label for="wizard-name">Experiment name</label>
-          <input id="wizard-name" placeholder="Homepage CTA copy">
+          <div class="wizard-primary">
+            <div>
+              <label for="wizard-name">Experiment name</label>
+              <input id="wizard-name" placeholder="Homepage CTA copy">
+            </div>
+            <div id="wizard-site-wrap" class="site-picker" hidden>
+              <label for="wizard-site">Site</label>
+              <select id="wizard-site" required aria-required="true">
+                <option value="">Choose a site</option>
+              </select>
+            </div>
+          </div>
+          <p id="wizard-site-hint" class="hint" hidden>This agency has more than one site. Choose one for this test. pivitlab does not pick a site for you. The snippet and the goals stay with the site you choose, and pivitlab remembers that choice afterwards.</p>
+          <label for="wizard-url">Page URL</label>
+          <input id="wizard-url" placeholder="https://example.com/about or /about" spellcheck="false">
+          <details id="wizard-advanced" class="wizard-advanced">
+            <summary>Advanced</summary>
+            <div class="accordion-body">
           <label for="wizard-type">Test type</label>
           <select id="wizard-type">
             <option value="live">Live</option>
             <option value="demo">Demo</option>
           </select>
           <p class="hint" id="wizard-type-hint">Live tests count real visitors and wait at least 14 days. A demo test uses test traffic only, a fixed sample of 100 visitors per variant, and skips that wait. Skipping it is only allowed for a demo test, and a demo test cannot be switched to live.</p>
-          <label for="wizard-url">Page URL</label>
-          <input id="wizard-url" placeholder="https://example.com/about or /about" spellcheck="false">
           <label for="wizard-match">Match</label>
           <select id="wizard-match">
             <option value="contains">Contains</option>
@@ -1129,6 +1150,8 @@
           <p class="hint" id="wizard-ga4-hint" hidden></p>
           <label class="check" for="wizard-datalayer"><input type="checkbox" id="wizard-datalayer"> Count dataLayer events</label>
           <p class="hint" id="wizard-datalayer-hint" hidden></p>
+            </div>
+          </details>
           <p id="wizard-lock-hint" class="hint" hidden>You can change the name, the page, the site, the match, and the rest of this step. The test type stays as it was when the test was first saved. A demo test cannot be switched to live, and a live test cannot be turned into a demo. The same details can be changed later with Edit basics, or in Settings.</p>
         </div>
 
@@ -1194,7 +1217,7 @@
       <p class="phone-only-note" role="note">Only available on desktop</p>
       <div class="page-head">
         <div>
-          <h1>Preview &amp; manage</h1>
+          <h1 tabindex="-1">Preview &amp; manage</h1>
           <p class="hint" style="margin:4px 0 0;">Open a variant in device frames. JavaScript runs in each frame, the same way it does on the live page. You can also jump into the experiment to edit splits and goals.</p>
         </div>
       </div>
@@ -1219,7 +1242,7 @@
     <div id="page-status" class="page">
       <div class="page-head">
         <div>
-          <h1>Start &amp; pause</h1>
+          <h1 tabindex="-1">Start &amp; pause</h1>
           <p class="hint" style="margin:4px 0 0;">Same control as an experiment’s Settings tab. Day to day, open the experiment and use Start, Pause or Settings.</p>
           <p class="live-timing" id="status-live-timing">A start, a pause, or a rollback goes live on the next page load. Pausing stops the variant for every new page load. A tab that is already open keeps what it has until that person reloads.</p>
         </div>
@@ -1238,7 +1261,7 @@
       <p class="phone-only-note" role="note">Only available on desktop</p>
       <div class="page-head">
         <div>
-          <h1>Audit log</h1>
+          <h1 tabindex="-1">Audit log</h1>
           <p class="hint" style="margin:4px 0 0;">What happened in this agency in pivitlab. Newest first. Only an owner of this agency can see these events.</p>
           <p class="section-links">
             <button type="button" class="section-link" data-go="#team" data-link="team">Team</button>
@@ -1292,7 +1315,7 @@
       <p class="phone-only-note" role="note">Only available on desktop</p>
       <div class="page-head">
         <div>
-          <h1>Team</h1>
+          <h1 tabindex="-1">Team</h1>
           <p class="hint" style="margin:4px 0 0;">Everyone in this agency. Owners and Members sign in by email. Viewers use a username and password.</p>
           <p class="section-links">
             <button type="button" class="section-link" id="nav-page-audit" data-go="#audit" data-link="audit">Audit log</button>
@@ -1405,7 +1428,7 @@
       <p class="phone-only-note" role="note">Only available on desktop</p>
       <div class="page-head">
         <div>
-          <h1>Users</h1>
+          <h1 tabindex="-1">Users</h1>
           <p class="hint" style="margin:4px 0 0;">Everyone in pivitlab, across every agency. Archived people stay hidden until you show them. Delete is only for someone already suspended or archived, and you have to type their email or username.</p>
           <p class="section-links">
             <button type="button" class="section-link" data-go="#team" data-link="team">Team</button>
@@ -1521,7 +1544,7 @@
     <div id="page-account" class="page">
       <div class="page-head">
         <div>
-          <h1>Account</h1>
+          <h1 tabindex="-1">Account</h1>
           <p class="hint" style="margin:4px 0 0;">Sign out everywhere ends your other pivitlab sessions. This browser stays signed in. Log out, in the sidebar, ends this one.</p>
         </div>
       </div>
@@ -1741,7 +1764,6 @@ const UI = window.PivitUI;
 const API = '';
 const EXP_SELECT_IDS = ['manage-exp-id', 'status-exp-id'];
 const STATUS_CLASS = { running: 'live', draft: 'draft', paused: 'paused', archived: 'archived' };
-const WIZARD_LABELS = ['Basics', 'Variants', 'Goals', 'Install', 'Review'];
 
 let clientsCache = [];
 let experimentsCache = [];
@@ -1760,6 +1782,7 @@ let includeTestExperimentId = null;
 let testTrafficPending = null;
 let currentTab = 'overview';
 let routeToken = 0;
+let routeFocusFrom = null;
 let viewGen = 0;
 let listGen = 0;
 let scrollToSrmId = null;
@@ -2759,6 +2782,7 @@ function applyAccountSites(setup) {
   paintIntegrations(sites);
   applyDisplayedOrigins();
   fillInstallSnippets();
+  refreshWizardInstallChrome();
 }
 
 function ensureAccountSites() {
@@ -2788,7 +2812,10 @@ function paintSitePickers() {
     if (!select) return;
     const sites = sitesForPicker(id);
     const show = sites.length > 1;
-    const options = ['<option value="">Choose a site</option>'].concat(sites.map((site) => {
+    const placeholder = id === 'wizard-site' && sites.length === 1
+      ? []
+      : ['<option value="">Choose a site</option>'];
+    const options = placeholder.concat(sites.map((site) => {
       const label = domainLabel(site) || 'Site';
       return `<option value="${UI.escapeHtml(site.id)}">${UI.escapeHtml(label)}</option>`;
     }));
@@ -2802,7 +2829,14 @@ function paintSitePickers() {
     if (select.value !== wanted) select.value = wanted;
     const siteLock = UI.wizardFieldLock(!!wizard.expId);
     if (id === 'wizard-site' && select.disabled !== siteLock.site) select.disabled = siteLock.site;
-    if (wrap) wrap.hidden = !show || (id === 'setup-site' && !agencyCanChange());
+    if (wrap) {
+      if (id === 'wizard-site') wrap.hidden = sites.length === 0;
+      else wrap.hidden = !show || (id === 'setup-site' && !agencyCanChange());
+    }
+    if (id === 'wizard-site') {
+      const hint = document.getElementById('wizard-site-hint');
+      if (hint) hint.hidden = sites.length < 2;
+    }
   });
   const needed = document.getElementById('snippet-site-needed');
   if (needed) needed.hidden = !(accountSites.length > 1 && !chosenSiteId);
@@ -3236,9 +3270,33 @@ function collaboratorBlocked(hash) {
   return !UI.allowedHash(sessionMe, hash);
 }
 
+function prefersReducedMotion() {
+  try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  catch (err) { return false; }
+}
+
+function focusRouteHeading() {
+  const page = document.querySelector('.page.active');
+  const heading = page && page.querySelector('h1');
+  window.scrollTo({ top: 0, left: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  if (!heading) return;
+  heading.setAttribute('tabindex', '-1');
+  try { heading.focus({ preventScroll: true }); }
+  catch (err) {
+    try { heading.focus(); } catch (e) {}
+  }
+}
+
 async function applyRoute() {
   const token = ++routeToken;
   const hash = location.hash || '#home';
+  const fromHash = routeFocusFrom;
+  const resetScroll = UI.routeScrollReset(fromHash, hash);
+  const finish = () => {
+    if (token !== routeToken) return;
+    routeFocusFrom = hash;
+    if (resetScroll) focusRouteHeading();
+  };
   if (collaboratorBlocked(hash)) {
     if ((location.hash || '#home') !== '#home') location.hash = '#home';
     return;
@@ -3249,6 +3307,7 @@ async function applyRoute() {
     setNav('page-home');
     setTitle('pivitlab — Experiment');
     await openExperiment(expMatch[1], expMatch[2] || 'overview', { token });
+    finish();
     return;
   }
   const audit = UI.auditRoute(hash);
@@ -3257,6 +3316,7 @@ async function applyRoute() {
     setNav('page-audit');
     setTitle('pivitlab — Audit log');
     await loadAudit(audit, token);
+    finish();
     return;
   }
   if (UI.teamRoute(hash)) {
@@ -3264,6 +3324,7 @@ async function applyRoute() {
     setNav('page-team');
     setTitle('pivitlab — Team');
     await loadTeam(token);
+    finish();
     return;
   }
   if (UI.usersRoute(hash)) {
@@ -3271,6 +3332,7 @@ async function applyRoute() {
     setNav('page-users');
     setTitle('pivitlab — Users');
     await loadUsers(token);
+    finish();
     return;
   }
   if (hash === '#integrations') {
@@ -3280,6 +3342,7 @@ async function applyRoute() {
     await ensureAccountSites();
     if (token !== routeToken) return;
     paintIntegrations(accountSites);
+    finish();
     return;
   }
   if (hash === '#signals') {
@@ -3287,6 +3350,7 @@ async function applyRoute() {
     setNav('page-signals');
     setTitle('pivitlab — Signals');
     await loadSignals(token);
+    finish();
     return;
   }
   if (hash === '#sites') {
@@ -3297,12 +3361,14 @@ async function applyRoute() {
     loadHostHits();
     const sitesCard = document.getElementById('sites-card');
     if (sitesCard && sitesCard.scrollIntoView) sitesCard.scrollIntoView({ block: 'start' });
+    finish();
     return;
   }
   if (hash === '#account') {
     showPage('page-account');
     setNav('page-account');
     setTitle('pivitlab — Account');
+    finish();
     return;
   }
   if (hash === '#create' && !UI.canCreateExperiment(sessionMe)) {
@@ -3326,7 +3392,7 @@ async function applyRoute() {
     if (selected) applyManagePreviewDefault(selected);
   }
   if (page === 'page-status') setTitle('pivitlab — Start & pause');
-  if (token !== routeToken) return;
+  finish();
 }
 
 function agencyCanChange() {
@@ -4145,7 +4211,7 @@ function renderDetail() {
     <div class="crumb"><button type="button" data-go-home>Experiments</button> / ${UI.escapeHtml(exp.name)}</div>
     <div class="detail-top" id="detail-header">
       <div>
-        <h1 style="margin:0;">${UI.escapeHtml(exp.name)}</h1>
+        <h1 tabindex="-1" style="margin:0;">${UI.escapeHtml(exp.name)}</h1>
         <div class="meta-line">
           <span class="badge ${STATUS_CLASS[exp.status] || 'paused'}">${UI.escapeHtml(exp.status)}</span>
           ${UI.isDemoTest(exp) ? UI.demoBadgeHtml() : ''}
@@ -6529,6 +6595,8 @@ function resetWizard() {
   wizard.advancedAt = 0;
   wizard.editing = false;
   try { sessionStorage.removeItem('pivit_wizard'); } catch (e) {}
+  const advanced = document.getElementById('wizard-advanced');
+  if (advanced) advanced.open = false;
   const list = document.getElementById('wizard-goals-list');
   if (list) list.innerHTML = '';
 }
@@ -6604,9 +6672,10 @@ function hostFromPageUrl(value) {
 }
 
 function suggestedSiteDomains() {
-  if (accountSites.length > 1) {
+  const pickerSites = sitesForPicker('wizard-site');
+  if (pickerSites.length > 1) {
     if (!wizard.siteChosen && !wizard.expId) return '';
-    return domainsForChosenSite();
+    return siteDomainsFor(wizardResolvedSiteId()).join('\n');
   }
   const fromUrl = hostFromPageUrl(wizard.url);
   if (fromUrl) return fromUrl;
@@ -6616,7 +6685,7 @@ function suggestedSiteDomains() {
     );
     if (last) return last.allowed_hosts.join(', ');
   }
-  if (accountSites.length === 1) return (accountSites[0].domains || []).join('\n');
+  if (pickerSites.length === 1) return (pickerSites[0].domains || []).join('\n');
   return '';
 }
 
@@ -6627,20 +6696,73 @@ function applyHostSuggestion() {
   if (field) field.value = wizard.hosts;
 }
 
+function wizardInstallSkipped() {
+  return UI.wizardSkipsInstall(siteById(wizardResolvedSiteId()));
+}
+
+function paintWizardSteps() {
+  const steps = document.getElementById('wizard-steps');
+  if (!steps || !UI.wizardStepPlan) return;
+  const plan = UI.wizardStepPlan(wizardInstallSkipped());
+  steps.innerHTML = plan.map((item, index) => {
+    const n = item.step;
+    const cls = n === wizard.step ? 'active' : (n < wizard.step ? 'done' : '');
+    const disabled = n > wizard.maxStep && n !== wizard.step;
+    const mark = n < wizard.step ? '✓' : String(index + 1);
+    return `<button type="button" class="step-pill ${cls}" data-wizard-step="${n}" ${disabled ? 'disabled' : ''}><span class="step-num">${mark}</span>${item.label}</button>`;
+  }).join('');
+}
+
+function paintWizardInstalled() {
+  const line = document.getElementById('wizard-snippet-installed');
+  if (!line) return;
+  const skipped = wizardInstallSkipped();
+  line.hidden = !skipped;
+  const button = document.getElementById('wizard-snippet-installed-btn');
+  if (button) {
+    button.textContent = UI.SNIPPET_INSTALLED_LINE || 'Snippet installed ✓';
+    button.dataset.siteId = skipped ? (wizardResolvedSiteId() || '') : '';
+  }
+}
+
+function refreshWizardInstallChrome() {
+  if (wizard.step === 4 && wizardInstallSkipped() && document.getElementById('page-create').classList.contains('active')) {
+    renderWizard();
+    return;
+  }
+  paintWizardSteps();
+  paintWizardInstalled();
+}
+
+function revealWizardAdvanced(focusId) {
+  const details = document.getElementById('wizard-advanced');
+  if (details) details.open = true;
+  if (focusId) wizardFocusField(focusId);
+}
+
+function wizardAdvancedShouldOpen() {
+  if (wizard.expId || wizard.testType === 'demo') return true;
+  if (wizard.elementSelector || wizard.clientId || wizard.hostsEdited) return true;
+  if (wizard.activationType && wizard.activationType !== 'page_load') return true;
+  if (wizard.matchTouched && wizard.match && wizard.match !== 'contains') return true;
+  if (wizard.ga4Touched || wizard.datalayerTouched) return true;
+  return false;
+}
+
 async function renderWizard() {
   await ensureAccountSites();
+  if (wizard.step === 4 && wizardInstallSkipped()) {
+    wizard.step = 5;
+    wizard.maxStep = Math.max(wizard.maxStep, 5);
+  }
   if (wizard.expId && wizard.variants.length === 0) await ensureWizardVariants();
   for (let step = 1; step <= 5; step += 1) {
     document.getElementById('wizard-step-' + step).hidden = step !== wizard.step;
   }
-  const steps = document.getElementById('wizard-steps');
-  steps.innerHTML = WIZARD_LABELS.map((label, i) => {
-    const n = i + 1;
-    const cls = n === wizard.step ? 'active' : (n < wizard.step ? 'done' : '');
-    const disabled = n > wizard.maxStep && n !== wizard.step;
-    const mark = n < wizard.step ? '✓' : String(n);
-    return `<button type="button" class="step-pill ${cls}" data-wizard-step="${n}" ${disabled ? 'disabled' : ''}><span class="step-num">${mark}</span>${label}</button>`;
-  }).join('');
+  paintWizardSteps();
+  paintWizardInstalled();
+  const advanced = document.getElementById('wizard-advanced');
+  if (advanced && wizardAdvancedShouldOpen()) advanced.open = true;
 
   document.getElementById('wizard-name').value = wizard.name;
   document.getElementById('wizard-url').value = wizard.url;
@@ -6787,14 +6909,24 @@ async function persistWizardBasics() {
   readWizardBasics();
   if (!wizard.name || !wizard.url) { wizardMsg('Add a name and a URL match.'); return false; }
   const siteForWizard = wizardResolvedSiteId();
-  if (accountSites.length > 1 && !siteForWizard) {
+  const pickerSites = sitesForPicker('wizard-site');
+  if (pickerSites.length > 0 && !siteForWizard) {
     wizardMsg('Choose a site.');
+    wizardFocusField('wizard-site');
     return false;
   }
   if (siteForWizard) wizard.siteId = siteForWizard;
-  if (!wizard.hosts) { wizardMsg('Add at least one site domain.'); return false; }
+  if (!wizard.hosts) {
+    revealWizardAdvanced('wizard-hosts');
+    wizardMsg('Add at least one site domain.');
+    return false;
+  }
   const activationError = activationClientError(readActivation('wizard'));
-  if (activationError) { wizardMsg(activationError); return false; }
+  if (activationError) {
+    revealWizardAdvanced(wizard.activationType === 'js_condition' ? 'wizard-activation-js' : 'wizard-activation-value');
+    wizardMsg(activationError);
+    return false;
+  }
   if (!wizard.expId) {
     const result = await callApi('/api/experiments', {
       method: 'POST', headers: authHeaders(),
@@ -7169,7 +7301,7 @@ async function wizardAdvance(event) {
       return;
     }
     if (wizard.step !== fromStep || fromStep >= 5) return;
-    wizard.step = fromStep + 1;
+    wizard.step = UI.wizardAdjacentStep(fromStep, 1, wizardInstallSkipped());
     wizardContinueAt = Date.now();
     wizard.maxStep = Math.max(wizard.maxStep, wizard.step);
     saveWizard();
@@ -7205,6 +7337,11 @@ document.getElementById('wizard-hosts').addEventListener('input', () => {
   refreshWizardDomainWarning();
 });
 document.getElementById('wizard-next').addEventListener('click', wizardAdvance);
+document.getElementById('wizard-snippet-installed-btn').addEventListener('click', () => {
+  const button = document.getElementById('wizard-snippet-installed-btn');
+  const siteId = (button && button.dataset.siteId) || wizardResolvedSiteId();
+  if (siteId) openSnippetTest(siteId, button);
+});
 
 function wizardFocusField(id) {
   const field = document.getElementById(id);
@@ -7240,8 +7377,9 @@ document.getElementById('wizard-summary').addEventListener('click', (event) => {
   else if (event.target.closest('#wizard-add-goal')) wizardShowStep(3, 'wizard-goals-list');
 });
 document.getElementById('wizard-skip').addEventListener('click', async () => {
-  wizard.step = 4;
-  wizard.maxStep = Math.max(wizard.maxStep, 4);
+  const landed = UI.wizardAdjacentStep(3, 1, wizardInstallSkipped());
+  wizard.step = landed;
+  wizard.maxStep = Math.max(wizard.maxStep, landed);
   saveWizard();
   wizardMsg('');
   await renderWizard();
@@ -7252,7 +7390,7 @@ document.getElementById('wizard-back').addEventListener('click', async () => {
     wizard.variants.forEach((_, i) => syncWizardVariantFromDom(i));
     wizard.pageUrl = document.getElementById('wizard-page-url').value.trim();
   }
-  if (wizard.step > 1) wizard.step -= 1;
+  if (wizard.step > 1) wizard.step = UI.wizardAdjacentStep(wizard.step, -1, wizardInstallSkipped());
   wizard.planSaved = false;
   saveWizard();
   wizardMsg('');
@@ -8443,6 +8581,7 @@ document.getElementById('add-site-form').addEventListener('submit', async (event
         refreshWizardDomainWarning();
         paintGoalSiteLine();
         paintWizardIntegrations();
+        refreshWizardInstallChrome();
         return;
       }
       wizard.siteChosen = true;
@@ -8462,6 +8601,7 @@ document.getElementById('add-site-form').addEventListener('submit', async (event
       refreshWizardDomainWarning();
       paintGoalSiteLine();
       paintWizardIntegrations();
+      refreshWizardInstallChrome();
       return;
     }
     if (!select.value) {

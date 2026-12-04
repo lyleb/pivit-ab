@@ -1881,6 +1881,55 @@
     return { ok: true, reason: 'advance', from: step, step: step + 1 };
   }
 
+  // A real page gets a key. Experiment tabs share one key. Audit, Team and
+  // Users ignore the query. An in-page anchor (#sites, #sites-card, #srm-panel)
+  // has no key, so it does not scroll the window to the top.
+  function routeFocusKey(hash) {
+    const text = String(hash || '#home');
+    const exp = text.match(/^#experiment\/([0-9a-f-]{36})(?:\/|$|\?)/i);
+    if (exp) return 'experiment:' + exp[1].toLowerCase();
+    const base = text.split('?')[0];
+    if (base === '#audit' || base === '#team' || base === '#users') return base;
+    if (base === '#home' || base === '#create' || base === '#preview' || base === '#status'
+      || base === '#integrations' || base === '#signals' || base === '#account') {
+      return base;
+    }
+    return '';
+  }
+
+  function routeScrollReset(fromHash, toHash) {
+    if (fromHash == null) return false;
+    const to = routeFocusKey(toHash);
+    if (!to) return false;
+    return routeFocusKey(fromHash) !== to;
+  }
+
+  const SNIPPET_INSTALLED_LINE = 'Snippet installed ✓';
+
+  function wizardSkipsInstall(site) {
+    return !!(site && site.verified === true);
+  }
+
+  function wizardStepPlan(skipInstall) {
+    const steps = [
+      { step: 1, label: 'Basics' },
+      { step: 2, label: 'Variants' },
+      { step: 3, label: 'Goals' },
+    ];
+    if (!skipInstall) steps.push({ step: 4, label: 'Install' });
+    steps.push({ step: 5, label: 'Review' });
+    return steps;
+  }
+
+  function wizardAdjacentStep(step, direction, skipInstall) {
+    const plan = wizardStepPlan(skipInstall);
+    const index = plan.findIndex((item) => item.step === Number(step));
+    const current = Number(step);
+    if (index < 0) return Number.isInteger(current) ? current : 1;
+    const next = plan[index + (direction < 0 ? -1 : 1)];
+    return next ? next.step : plan[index].step;
+  }
+
   function ga4AgencySitesText(count) {
     const n = Math.max(0, Math.round(Number(count) || 0));
     if (n === 1) return '1 site switched on';
@@ -2108,5 +2157,11 @@
     wizardReviewAction,
     WIZARD_CONTINUE_GUARD_MS,
     wizardContinueDecision,
+    routeFocusKey,
+    routeScrollReset,
+    SNIPPET_INSTALLED_LINE,
+    wizardSkipsInstall,
+    wizardStepPlan,
+    wizardAdjacentStep,
   };
 });
