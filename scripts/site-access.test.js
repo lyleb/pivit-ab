@@ -187,6 +187,7 @@ const ownerActions = {
   preview: true,
   results: true,
   signals: true,
+  'snippet-check': true,
   'create-site': true,
   'delete-site': true,
   domains: true,
@@ -212,6 +213,7 @@ const editorActions = {
   preview: true,
   results: true,
   signals: true,
+  'snippet-check': true,
   'create-site': false,
   'delete-site': false,
   domains: false,
@@ -236,6 +238,7 @@ const viewerActions = {
   preview: true,
   results: true,
   signals: true,
+  'snippet-check': true,
   'create-site': false,
   'delete-site': false,
   domains: false,
@@ -273,6 +276,15 @@ assert.strictEqual(allows(support, 'owner', 'team'), false);
 assert.strictEqual(allows(null, 'owner', 'plan'), false);
 assert.strictEqual(ACTIONS.start, 'start');
 assert.strictEqual(ACTIONS.signalsSwitch, 'signals-switch');
+assert.strictEqual(ACTIONS.snippetCheck, 'snippet-check');
+const { mayClearInstallNote } = require('../src/site-verify');
+assert.strictEqual(mayClearInstallNote(owner, SHOP), true);
+assert.strictEqual(mayClearInstallNote(editor, SHOP), true);
+assert.strictEqual(mayClearInstallNote(editor, BLOG), false);
+assert.strictEqual(mayClearInstallNote(viewer, SHOP), false);
+assert.strictEqual(mayClearInstallNote(member, SHOP), false);
+assert.strictEqual(mayClearInstallNote(support, SHOP), false);
+assert.strictEqual(mayClearInstallNote(admin, SHOP), true);
 assert.ok(!JSON.stringify(ACTIONS).includes('Pivitlab'));
 
 assert.strictEqual(isCollaborator(editor), true);

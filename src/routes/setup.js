@@ -15,7 +15,7 @@ const { recordAudit } = require('../audit');
 const { accountPaidPlan, parseGa4Update } = require('../ga4');
 const { parseDatalayerEventsUpdate } = require('../datalayer-events');
 const { buildGtmContainer } = require('../ga4-container');
-const { installCheckPayload } = require('../site-verify');
+const { installCheckPayload, mayClearInstallNote, clearInstallNote } = require('../site-verify');
 const { checklistFromFacts } = require('../checklist');
 const { parseSignalsDays, parseSignalsEnabled, signalsOverview } = require('../signals-report');
 const {
@@ -594,6 +594,36 @@ sitesRouter.patch('/:id/signals', requireAuth(['owner']), async (req, res) => {
       });
     }
     res.json({ site: await presentSite(req.account.id, updated.rows[0]) });
+  } catch (err) {
+    res.status(500).json(publicServerError(err));
+  }
+});
+
+async function snippetCheck(req, res, clear) {
+  const existing = await loadOwnedSite(req.account.id, req.params.id);
+  if (!existing) return res.status(404).json({ error: 'no site found with that id' });
+  if (denyCollaboratorSite(req, res, existing.id, ACTIONS.snippetCheck)) return;
+  let row = existing;
+  if (clear && mayClearInstallNote(req.account, existing.id)) {
+    row = await clearInstallNote(req.account, existing, req);
+  }
+  res.set('Cache-Control', 'no-store');
+  res.json({ site: await presentSite(req.account.id, row) });
+}
+
+// Read the install check. Opening it as an owner or editor clears a sticky
+// note first, so the next keyed visit can mark the site verified.
+sitesRouter.get('/:id/snippet-check', requireAuth(['owner']), async (req, res) => {
+  try {
+    await snippetCheck(req, res, false);
+  } catch (err) {
+    res.status(500).json(publicServerError(err));
+  }
+});
+
+sitesRouter.post('/:id/snippet-check', requireAuth(['owner']), async (req, res) => {
+  try {
+    await snippetCheck(req, res, true);
   } catch (err) {
     res.status(500).json(publicServerError(err));
   }

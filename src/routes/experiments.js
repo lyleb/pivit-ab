@@ -34,7 +34,7 @@ const { normaliseElementSelector } = require('../element-selector');
 const { normaliseActivation, jsConditionChangeError } = require('../activation');
 const { isDemo, normaliseTestType, typeChangeError, demoPlan, countOptions } = require('../demo-test');
 const { refreshDemoPlan } = require('../demo-sample');
-const { noteSnippetSeen, noteInstallCheck, noteQaPreview, installCheckPayload } = require('../site-verify');
+const { noteSnippetSeen, noteInstallCheck, noteQaPreview, installCheckPayload, startSnippetError } = require('../site-verify');
 const { publicGa4ForScope } = require('../ga4');
 const { publicDatalayerEvents } = require('../datalayer-events');
 const { publicSignalsForScope } = require('../signals');
@@ -1424,9 +1424,9 @@ router.patch('/:id/status', async (req, res) => {
         if (site.rows[0] && !site.rows[0].verified_at) {
           const problem = installCheckPayload(site.rows[0].install_note, site.rows[0].install_note_host);
           return res.status(400).json({
-            error: problem
-              ? problem.message
-              : 'Add the snippet to your site before starting a test. We have not seen it load there yet.',
+            error: startSnippetError(problem),
+            code: 'snippet_unseen',
+            site_id: existing.site_id,
           });
         }
       }

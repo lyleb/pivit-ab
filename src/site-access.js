@@ -39,6 +39,7 @@ const ACTIONS = Object.freeze({
   preview: 'preview',
   results: 'results',
   signals: 'signals',
+  snippetCheck: 'snippet-check',
   createSite: 'create-site',
   deleteSite: 'delete-site',
   domains: 'domains',
@@ -55,6 +56,7 @@ const VIEWER_ACTIONS = new Set([
   ACTIONS.preview,
   ACTIONS.results,
   ACTIONS.signals,
+  ACTIONS.snippetCheck,
 ]);
 
 const EDITOR_ACTIONS = new Set([

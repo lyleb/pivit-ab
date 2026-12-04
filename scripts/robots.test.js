@@ -244,6 +244,11 @@ function get(port, urlPath, headers) {
     assert.strictEqual(snippet.headers['access-control-allow-credentials'], 'true');
     assert.ok(snippet.body.includes('function') || snippet.body.length > 0);
 
+    const keyedSnippet = await get(port, '/snippet/ab.js?site=site_' + 'ab'.repeat(16));
+    assert.strictEqual(keyedSnippet.status, 200);
+    assert.ok(keyedSnippet.body.includes('function tagInstall'));
+    assert.ok(keyedSnippet.body.length > 1000);
+
     const editor = await get(port, '/snippet/editor.js');
     assert.strictEqual(editor.status, 200);
     assert.strictEqual(editor.headers['x-robots-tag'], 'noindex, nofollow');

@@ -47,7 +47,9 @@ function appFor(session) {
     req.session = session;
     next();
   });
-  app.use('/api/setup', require('../src/routes/setup').setupRouter);
+  const routes = require('../src/routes/setup');
+  app.use('/api/setup', routes.setupRouter);
+  app.use('/api/sites', routes.sitesRouter);
   app.use('/api/experiments', require('../src/routes/experiments'));
   return app;
 }
@@ -205,6 +207,8 @@ async function main() {
     assert.ok(!setupMissing.json.site.install_check.message.includes('Pivit'));
     const tag = ui.snippetTag('https://pivitlab.com', setupMissing.json.site.public_key);
     assert.ok(tag.includes(`data-site="${acmeKey}"`));
+    assert.ok(tag.includes(`src="https://pivitlab.com/snippet/ab.js?site=${acmeKey}"`));
+    assert.ok(tag.includes('data-api="https://pivitlab.com"'));
     const line = ui.installCheckLine(setupMissing.json.site, 'example.co.uk');
     assert.strictEqual(line.problem, true);
     assert.strictEqual(line.text, setupMissing.json.site.install_check.message);
@@ -217,6 +221,63 @@ async function main() {
     );
     assert.strictEqual(blockedStart.status, 400);
     assert.ok(blockedStart.json.error.includes('no site key'));
+    assert.ok(blockedStart.json.error.includes('Use Test your snippet.'));
+    assert.ok(blockedStart.json.error.includes('If you use Google Tag Manager, recopy the snippet.'));
+    assert.strictEqual(blockedStart.json.code, 'snippet_unseen');
+    assert.strictEqual(blockedStart.json.site_id, acmeSiteId);
+    assert.ok(!setupMissing.json.site.install_check.message.includes('Google Tag Manager'));
+
+    const recheck = await request(acmeServer, 'POST', `/api/sites/${acmeSiteId}/snippet-check`, {});
+    assert.strictEqual(recheck.status, 200);
+    assert.strictEqual(recheck.json.site.verified, false);
+    assert.strictEqual(recheck.json.site.install_check, null);
+    const clearedNote = await db.query(
+      `SELECT install_note, install_note_host FROM sites WHERE id = $1`,
+      [acmeSiteId]
+    );
+    assert.strictEqual(clearedNote.rows[0].install_note, null);
+    assert.strictEqual(clearedNote.rows[0].install_note_host, null);
+    const audits = await db.query(
+      `SELECT action FROM audit_log WHERE account_id = $1 AND action = 'snippet_recheck'`,
+      [acmeId]
+    );
+    assert.strictEqual(audits.rows.length, 1);
+
+    const recheckAgain = await request(acmeServer, 'POST', `/api/sites/${acmeSiteId}/snippet-check`, {});
+    assert.strictEqual(recheckAgain.status, 200);
+    const auditsAgain = await db.query(
+      `SELECT action FROM audit_log WHERE account_id = $1 AND action = 'snippet_recheck'`,
+      [acmeId]
+    );
+    assert.strictEqual(auditsAgain.rows.length, 1);
+
+    await db.query(
+      `UPDATE sites SET install_note = 'missing', install_note_host = 'example.co.uk' WHERE id = $1`,
+      [acmeSiteId]
+    );
+    const memberUser = await db.query(
+      `INSERT INTO users (email, verified_at) VALUES ('member@acme.test', now()) RETURNING id`
+    );
+    await db.query(
+      `INSERT INTO memberships (account_id, user_id, role) VALUES ($1, $2, 'member')`,
+      [acmeId, memberUser.rows[0].id]
+    );
+    const memberServer = await listen(appFor({
+      role: 'owner',
+      accountId: acmeId,
+      userId: memberUser.rows[0].id,
+    }));
+    servers.push(memberServer);
+    const memberCheck = await request(memberServer, 'POST', `/api/sites/${acmeSiteId}/snippet-check`, {});
+    assert.strictEqual(memberCheck.status, 200);
+    assert.strictEqual(memberCheck.json.site.install_check.reason, 'missing');
+    const stillNoted = await db.query(`SELECT install_note FROM sites WHERE id = $1`, [acmeSiteId]);
+    assert.strictEqual(stillNoted.rows[0].install_note, 'missing');
+    const memberRead = await request(memberServer, 'GET', `/api/sites/${acmeSiteId}/snippet-check`);
+    assert.strictEqual(memberRead.status, 200);
+    assert.strictEqual(memberRead.json.site.install_check.reason, 'missing');
+    const foreign = await request(acmeServer, 'GET', `/api/sites/${liveSiteId}/snippet-check`);
+    assert.strictEqual(foreign.status, 404);
 
     const invalid = await request(
       publicServer,

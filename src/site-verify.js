@@ -5,6 +5,7 @@
 const db = require('./db');
 const { originHostFromRequest, normaliseHost } = require('./host-scope');
 const { recordAudit } = require('./audit');
+const { roleFor } = require('./site-access');
 
 const INSTALL_PROBLEMS = {
   missing: 'the snippet had no site key',
@@ -24,6 +25,57 @@ function installCheckPayload(note, host) {
     host: safeHost || null,
     message: `We saw a visit${where}, but ${INSTALL_PROBLEMS[reason]}. Copy the snippet from pivitlab and replace the tag on your site.`,
   };
+}
+
+const START_SNIPPET_HINT = 'Use Test your snippet. If you use Google Tag Manager, recopy the snippet.';
+
+// The 400 when a test cannot start because the snippet has not been seen.
+// The setup screen keeps installCheckPayload. This line points at the check.
+function startSnippetError(problem) {
+  let lead = 'We have not seen the snippet on your site yet.';
+  if (problem && typeof problem.message === 'string' && problem.message.trim()) {
+    lead = problem.message.replace(/\s*Copy the snippet from pivitlab and replace the tag on your site\.?$/, '').trim();
+  }
+  return `${lead} ${START_SNIPPET_HINT}`;
+}
+
+// Owner and editor. A viewer, a member, and a support view only read.
+function mayClearInstallNote(account, siteId) {
+  const role = roleFor(account, siteId);
+  return role === 'owner' || role === 'editor';
+}
+
+// Drops a sticky install note so the next keyed visit can verify the site.
+// No note means nothing to clear and nothing to audit.
+async function clearInstallNote(account, site, req) {
+  if (!account || !site || !mayClearInstallNote(account, site.id)) return site;
+  const updated = await db.query(
+    `UPDATE sites
+     SET install_note = NULL,
+         install_note_host = NULL,
+         install_note_at = NULL
+     WHERE id = $1
+       AND account_id = $2
+       AND (install_note IS NOT NULL OR install_note_host IS NOT NULL)
+     RETURNING id`,
+    [site.id, account.id]
+  );
+  if (!updated.rows[0]) return site;
+  await recordAudit(db, {
+    accountId: account.id,
+    userId: account.userId,
+    actorLabel: 'owner',
+    action: 'snippet_recheck',
+    targetType: 'site',
+    targetId: site.id,
+    detail: { host: (site.domains && site.domains[0]) || site.name || '' },
+    ip: req && req.ip,
+  });
+  return Object.assign({}, site, {
+    install_note: null,
+    install_note_host: null,
+    install_note_at: null,
+  });
 }
 
 function problemReason(scope) {
@@ -137,4 +189,12 @@ async function noteQaPreview(scope, req) {
   }
 }
 
-module.exports = { noteSnippetSeen, noteInstallCheck, noteQaPreview, installCheckPayload };
+module.exports = {
+  noteSnippetSeen,
+  noteInstallCheck,
+  noteQaPreview,
+  installCheckPayload,
+  startSnippetError,
+  mayClearInstallNote,
+  clearInstallNote,
+};
