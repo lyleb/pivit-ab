@@ -122,6 +122,16 @@
   .tabs button.active { color: #fff; border-bottom-color: var(--indigo); }
   .checklist { margin: 8px 0 0; padding-left: 18px; }
   .checklist li { margin: 4px 0; }
+  ul.next-steps { list-style: none; margin: 10px 0 0; padding: 0; }
+  ul.next-steps li { display: flex; align-items: baseline; gap: 8px; margin: 7px 0; }
+  ul.next-steps .tick { width: 1.1em; flex: 0 0 1.1em; font-weight: 700; color: transparent; }
+  ul.next-steps li.is-done .tick { color: var(--mint); }
+  ul.next-steps .linkish { font-weight: 650; }
+  .danger-zone { border-color: rgba(240, 113, 120, 0.55); margin-top: 28px; max-width: 640px; }
+  .danger-zone h2 { color: var(--danger); font-size: 1.05em; margin: 0 0 8px; }
+  details.test-traffic-tools.card { padding: 0; margin-top: 22px; }
+  details.test-traffic-tools > summary { background: transparent; padding: 16px 22px; font-size: 1em; }
+  details.test-traffic-tools .accordion-body { padding: 0 22px 18px; }
   .setup-link { color: inherit; font-weight: 700; }
   .setup-list li.is-waiting { color: var(--text-muted); }
   .setup-list li.is-waiting .setup-num { opacity: 0.45; }
@@ -3428,7 +3438,7 @@ function stripMemberControls(root) {
   });
   const addRow = document.getElementById('add-variant-row');
   if (addRow && scope.contains(addRow) && !editing) addRow.hidden = true;
-  ['settings-name', 'settings-url', 'settings-match', 'settings-element', 'settings-activation', 'settings-activation-value', 'settings-activation-js', 'settings-hosts', 'settings-client', 'settings-status', 'settings-ga4', 'settings-datalayer'].forEach((id) => {
+  ['settings-name', 'settings-url', 'settings-match', 'settings-element', 'settings-activation', 'settings-activation-value', 'settings-activation-js', 'settings-hosts', 'settings-client', 'settings-ga4', 'settings-datalayer'].forEach((id) => {
     const el = document.getElementById(id);
     if (el && scope.contains(el)) el.disabled = true;
   });
@@ -4195,7 +4205,6 @@ function renderDetail() {
   // Draft can show the empty-state banner immediately. Other statuses wait for
   // the activity request so a live test doesn't flash "no traffic".
   const banner = exp.status === 'draft' ? UI.overviewBanner('draft', 0) : { show: false, text: '' };
-  const next = exp.status === 'draft';
   let planSavedNote = '';
   try {
     if (sessionStorage.getItem('pivit-plan-saved') === exp.id) {
@@ -4203,8 +4212,7 @@ function renderDetail() {
       sessionStorage.removeItem('pivit-plan-saved');
     }
   } catch (err) { /* private mode */ }
-  const statusChoices = ['draft', 'running', 'paused'].concat(exp.status === 'archived' ? ['archived'] : []);
-  const statusOptions = statusChoices.map((value) => `<option value="${value}">${value}</option>`).join('');
+  const siteForSteps = accountSites.find((site) => site && currentDetail.site_id && String(site.id) === String(currentDetail.site_id)) || null;
 
   document.getElementById('detail-root').innerHTML = `
     ${planSavedNote}
@@ -4259,14 +4267,7 @@ function renderDetail() {
           <p class="hint" id="overview-event-line">Created ${UI.escapeHtml(created)} · Checking activity…</p>
           ${UI.isDemoTest(exp) ? `<p class="hint">${UI.escapeHtml(UI.demoRuntimeNote())} A demo test cannot be switched to live. Real visitors are ignored.</p>` : ''}
         </div>
-        <div class="card" id="next-steps" ${next ? '' : 'hidden'}>
-          <div class="kicker">Next steps</div>
-          <ul class="checklist">
-            <li>Confirm the snippet is on the page</li>
-            <li>Preview both variants</li>
-            <li>Start when ready to split traffic</li>
-          </ul>
-        </div>
+        ${UI.nextStepsHtml(exp, siteForSteps)}
       </div>
       <div class="card" style="margin-top:14px;">
         <h2>Recent activity</h2>
@@ -4314,6 +4315,65 @@ function renderDetail() {
 
     <div data-tab-panel="results" hidden>
       <div id="revision-notice" hidden></div>
+      <div id="plan-panel"></div>
+      <div id="results-gate" class="card">
+        <div class="banner" id="results-gate-banner"><span id="results-gate-text">Loading results…</span></div>
+        <div class="placeholder phone-hide"><strong>Conversion chart</strong>Shown once this experiment is running and has visitors.</div>
+        <div class="placeholder phone-hide"><strong>Probability best</strong>Hidden until there is traffic to read. A draft does not show a 50/50 split.</div>
+        <div class="inline-actions" style="margin-top:14px;">
+          <button type="button" class="btn-ghost" data-action="export">Export CSV</button>
+        </div>
+      </div>
+      <div id="results-live" hidden>
+        <div class="card">
+          <p class="phone-only-note" role="note">Only available on desktop</p>
+          <div class="phone-hide">
+          <label for="visitor-type-filter">Visitors <span class="hint">(filters the table and rate chart)</span></label>
+          <select id="visitor-type-filter">
+            <option value="">All visitors</option>
+            <option value="new">New only</option>
+            <option value="returning">Returning only</option>
+          </select>
+          <p id="results-msg" class="hint"></p>
+          <p class="hint">Conversions are unique visitors. Conversion events count every goal hit, including repeats from the same visitor. The rate uses conversions, so it cannot go above 100%.</p>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Results by variant (scrolls sideways)">
+            <table id="results-table" style="display:none">
+              <thead><tr><th>Variant</th><th class="num">Visitors</th><th class="num">New</th><th class="num">Returning</th><th class="num">Clicks</th><th class="num">Conversions</th><th class="num">Conversion events</th><th class="num">Rate</th></tr></thead>
+              <tbody id="results-body"></tbody>
+            </table>
+          </div>
+          <div id="goal-breakdown" hidden></div>
+          <div id="goal-funnel" hidden></div>
+          <p class="hint table-scroll-hint">Swipe the table sideways for more columns.</p>
+          <div class="chart-wrap rate-wrap" id="rate-chart-wrap" hidden><canvas id="rate-chart"></canvas></div>
+          <div style="margin-top:16px;" class="inline-actions">
+            <span class="hint">Trend:</span>
+            <button type="button" class="btn-ghost trend-toggle-btn" id="trend-mode-cumulative" data-action="trend" data-mode="cumulative">Cumulative</button>
+            <button type="button" class="btn-ghost trend-toggle-btn" id="trend-mode-daily" data-action="trend" data-mode="daily">Daily</button>
+          </div>
+          <div class="chart-wrap trend-wrap"><canvas id="trend-chart" style="display:none"></canvas></div>
+          <div class="inline-actions" style="margin-top:14px;">
+            <button type="button" class="btn-ghost" id="refresh-results-btn" data-action="refresh-results">Refresh</button>
+          </div>
+          <h3 id="bayesian-heading" style="margin-top:22px;">Bayesian analysis</h3>
+          <details>
+            <summary>How probability best is calculated</summary>
+            <div class="accordion-body hint">Each variant’s true conversion rate is treated as uncertain, and that range narrows as data comes in. Probability best is the chance that variant is genuinely ahead, not just lucky.</div>
+          </details>
+          <div id="bayesian-warning" class="hint" style="display:none; color:var(--warn); font-weight:650;"></div>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Bayesian analysis (scrolls sideways)">
+            <table id="bayesian-table" style="display:none">
+              <thead><tr><th>Variant</th><th class="num">Visitors</th><th class="num">Conversions</th><th class="num">Est. rate (95% range)</th><th class="num">Probability best</th></tr></thead>
+              <tbody id="bayesian-body"></tbody>
+            </table>
+          </div>
+          <p class="hint table-scroll-hint">Swipe the table sideways for more columns.</p>
+          </div>
+          <div class="inline-actions" style="margin-top:14px;">
+            <button type="button" class="btn-ghost" id="export-results-btn" data-action="export">Export CSV</button>
+          </div>
+        </div>
+      </div>
       <div class="card split-check-card" id="split-check-card">
         <div class="split-check-head">
           <div>
@@ -4325,10 +4385,10 @@ function renderDetail() {
         <div id="srm-panel" class="srm-early">Checking the split…</div>
       </div>
       <div id="change-applied-panel"></div>
-      <div id="plan-panel"></div>
-      <p class="phone-only-note" role="note">Only available on desktop</p>
-      <div class="card phone-hide" id="test-traffic-card">
-        <h2>Test traffic</h2>
+      ${canEditExperiment(exp) ? `<p class="phone-only-note" role="note">Only available on desktop</p>
+      <details class="card test-traffic-tools phone-hide" id="test-traffic-card">
+        <summary>Test traffic tools</summary>
+        <div class="accordion-body">` : '<div hidden id="test-traffic-card">'}
         ${UI.isDemoTest(exp) ? `<p class="hint" style="margin-top:0;">This demo test counts test traffic only. The table, the chart and the verdict are that result. Real visitors are ignored and are not bucketed. ${UI.escapeHtml(UI.demoRuntimeNote())}</p>` : `<p class="hint" style="margin-top:0;">Test traffic is left out of the table, the chart, the trend and the CSV. Include test traffic puts it back. Remove hides it until you restore it. Nothing here is deleted.</p>
         <section id="test-results-panel" aria-labelledby="test-results-title">
           <h3 id="test-results-title">Test traffic results</h3>
@@ -4366,60 +4426,7 @@ function renderDetail() {
             <tbody id="test-audit-body"></tbody>
           </table>
         </div>
-      </div>
-      <div id="results-gate" class="card">
-        <div class="banner" id="results-gate-banner"><span id="results-gate-text">Loading results…</span></div>
-        <div class="placeholder phone-hide"><strong>Conversion chart</strong>Shown once this experiment is running and has visitors.</div>
-        <div class="placeholder phone-hide"><strong>Probability best</strong>Hidden until there is traffic to read. A draft does not show a 50/50 split.</div>
-      </div>
-      <div id="results-live" hidden>
-        <div class="card">
-          <p class="phone-only-note" role="note">Only available on desktop</p>
-          <div class="phone-hide">
-          <label for="visitor-type-filter">Visitors <span class="hint">(filters the table and rate chart)</span></label>
-          <select id="visitor-type-filter">
-            <option value="">All visitors</option>
-            <option value="new">New only</option>
-            <option value="returning">Returning only</option>
-          </select>
-          <p id="results-msg" class="hint"></p>
-          <p class="hint">Conversions are unique visitors. Conversion events count every goal hit, including repeats from the same visitor. The rate uses conversions, so it cannot go above 100%.</p>
-          <div class="table-scroll" tabindex="0" role="region" aria-label="Results by variant (scrolls sideways)">
-            <table id="results-table" style="display:none">
-              <thead><tr><th>Variant</th><th class="num">Visitors</th><th class="num">New</th><th class="num">Returning</th><th class="num">Clicks</th><th class="num">Conversions</th><th class="num">Conversion events</th><th class="num">Rate</th></tr></thead>
-              <tbody id="results-body"></tbody>
-            </table>
-          </div>
-          <div id="goal-breakdown" hidden></div>
-          <div id="goal-funnel" hidden></div>
-          <p class="hint table-scroll-hint">Swipe the table sideways for more columns.</p>
-          <div class="chart-wrap rate-wrap" id="rate-chart-wrap" hidden><canvas id="rate-chart"></canvas></div>
-          <div style="margin-top:16px;" class="inline-actions">
-            <span class="hint">Trend:</span>
-            <button type="button" class="btn-ghost trend-toggle-btn" id="trend-mode-cumulative" data-action="trend" data-mode="cumulative">Cumulative</button>
-            <button type="button" class="btn-ghost trend-toggle-btn" id="trend-mode-daily" data-action="trend" data-mode="daily">Daily</button>
-          </div>
-          <div class="chart-wrap trend-wrap"><canvas id="trend-chart" style="display:none"></canvas></div>
-          <div class="inline-actions" style="margin-top:14px;">
-            <button type="button" class="btn-ghost" id="refresh-results-btn" data-action="refresh-results">Refresh</button>
-            <button type="button" class="btn-ghost" id="export-results-btn" data-action="export">Export CSV</button>
-          </div>
-          <h3 id="bayesian-heading" style="margin-top:22px;">Bayesian analysis</h3>
-          <details>
-            <summary>How probability best is calculated</summary>
-            <div class="accordion-body hint">Each variant’s true conversion rate is treated as uncertain, and that range narrows as data comes in. Probability best is the chance that variant is genuinely ahead, not just lucky.</div>
-          </details>
-          <div id="bayesian-warning" class="hint" style="display:none; color:var(--warn); font-weight:650;"></div>
-          <div class="table-scroll" tabindex="0" role="region" aria-label="Bayesian analysis (scrolls sideways)">
-            <table id="bayesian-table" style="display:none">
-              <thead><tr><th>Variant</th><th class="num">Visitors</th><th class="num">Conversions</th><th class="num">Est. rate (95% range)</th><th class="num">Probability best</th></tr></thead>
-              <tbody id="bayesian-body"></tbody>
-            </table>
-          </div>
-          <p class="hint table-scroll-hint">Swipe the table sideways for more columns.</p>
-          </div>
-        </div>
-      </div>
+        ${canEditExperiment(exp) ? '</div></details>' : '</div>'}
     </div>
 
     <div data-tab-panel="settings" hidden>
@@ -4485,31 +4492,27 @@ function renderDetail() {
         <label class="check" for="settings-datalayer"><input type="checkbox" id="settings-datalayer"> Count dataLayer events</label>
         <p class="hint" id="settings-datalayer-hint" hidden></p>
         </div>
-        <label for="settings-status">Status</label>
-        <select id="settings-status">
-          ${statusOptions}
-        </select>
-        <p class="hint">Start and pause from here, or use the button on the experiment. Archive is separate, and nothing is archived unless you choose it.</p>
-        <p class="live-timing">${UI.escapeHtml(UI.liveTimingNote(0))}</p>
         ${UI.isDemoTest(exp) ? `<p class="hint">${UI.escapeHtml(UI.demoRuntimeNote())} A demo test cannot be switched to live.</p>` : ''}
         <div class="inline-actions" style="margin-top:16px;">
           <button type="button" data-action="save-settings">Save</button>
-          <button type="button" class="btn-ghost" data-action="export">Export CSV</button>
         </div>
-        <div id="settings-danger">
-          <p class="phone-only-note" role="note">Only available on desktop</p>
-          <div class="inline-actions phone-hide">
+        <p id="settings-msg" class="hint"></p>
+      </div>
+      <section class="card danger-zone" id="settings-danger">
+        <p class="phone-only-note" role="note">Only available on desktop</p>
+        <div class="phone-hide">
+          <h2>Danger zone</h2>
+          <p class="hint">Archive hides this test and takes it out of the live set. Results stay. Delete is only available after it is archived. Both ask you to confirm.</p>
+          <div class="inline-actions">
             ${exp.status === 'archived' ? '' : '<button type="button" class="btn-danger" data-action="archive-experiment">Archive</button>'}
             ${exp.status === 'archived' ? '<button type="button" class="btn-danger" data-action="delete-experiment">Delete</button>' : ''}
           </div>
         </div>
-        <p id="settings-msg" class="hint"></p>
-      </div>
+      </section>
     </div>
   `;
 
   fillClientSelect(document.getElementById('settings-client'), 'None — internal only', exp.client_id || '');
-  document.getElementById('settings-status').value = exp.status;
   const activationSelect = document.getElementById('settings-activation');
   if (activationSelect) activationSelect.addEventListener('change', () => syncActivationInputs('settings'));
   syncActivationInputs('settings');
@@ -4774,8 +4777,6 @@ async function loadOverview() {
     bannerEl.hidden = !banner.show;
     bannerText.textContent = banner.text;
   }
-  const steps = document.getElementById('next-steps');
-  if (steps) steps.hidden = !UI.showNextSteps(currentDetail.status, visitors);
   const line = document.getElementById('overview-event-line');
   if (line) {
     const created = UI.formatCreated(currentDetail.created_at);
@@ -5049,6 +5050,13 @@ document.getElementById('page-detail').addEventListener('click', async (e) => {
   if (action === 'tab') {
     const tab = btn.dataset.tab;
     go(`#experiment/${currentDetail.id}/${tab}`);
+    return;
+  }
+  if (action === 'focus-start') {
+    const start = document.querySelector('#detail-header [data-action="set-status"]');
+    if (start && typeof start.focus === 'function') start.focus();
+    const header = document.getElementById('detail-header');
+    if (header && typeof header.scrollIntoView === 'function') header.scrollIntoView({ block: 'nearest' });
     return;
   }
   if (action === 'use-matching-page') {
@@ -5441,7 +5449,6 @@ async function saveDetailSettings() {
   currentDetail.url_match = detailsResult.data.url_match;
   const hostsField = document.getElementById('settings-hosts');
   const clientId = document.getElementById('settings-client').value || null;
-  const status = document.getElementById('settings-status').value;
   const matchField = document.getElementById('settings-match');
   const matchResult = await callApi(`/api/experiments/${currentDetail.id}/url-match`, {
     method: 'PATCH',
@@ -5505,27 +5512,6 @@ async function saveDetailSettings() {
     });
     if (!clientResult.ok) { msg.className = 'error-msg'; msg.textContent = clientResult.message; return; }
     currentDetail.client_id = clientId;
-  }
-  if (status === 'archived') {
-    // Archive is its own button. Saving hosts must not send an archive.
-  } else if (currentDetail.status !== status) {
-    const statusResult = await commitStatus(currentDetail.id, status);
-    if (statusResult.cancelled) return;
-    const fresh = document.getElementById('settings-msg');
-    if (!statusResult.ok) {
-      if (fresh) {
-        fresh.className = 'error-msg';
-        fresh.textContent = statusResult.message;
-        offerSnippetTest(fresh, snippetUnseenSiteId(statusResult));
-      }
-      return;
-    }
-    if (fresh) {
-      clearSnippetTestSlot(fresh);
-      fresh.className = 'ok-msg';
-      fresh.textContent = `Saved. Status is now ${statusResult.data.status}.`;
-    }
-    return;
   }
   clearSnippetTestSlot(msg);
   msg.className = 'ok-msg';
@@ -5657,7 +5643,7 @@ function fillPlannerNotes(prefix, plan) {
   const meta = document.getElementById(`${prefix}-plan-meta`);
   const warn = document.getElementById(`${prefix}-week-warn`);
   const maths = document.getElementById(`${prefix}-maths`);
-  if (sentence) sentence.textContent = plan && plan.sentence ? plan.sentence : '';
+  if (sentence) sentence.textContent = plan ? (UI.displayPlanSentence ? UI.displayPlanSentence(plan) : (plan.sentence || '')) : '';
   if (meta) {
     const bits = [];
     if (plan && plan.source === 'auto') bits.push('Automatic plan');
@@ -5884,7 +5870,7 @@ function renderPlanPanel(reading, extras) {
       : 'The score stays hidden until each variant reaches the planned visitors and the minimum runtime has passed. Health, progress and the traffic split are above and here.';
     panel.innerHTML = `<div class="card">
       <h2>Still running</h2>
-      <p class="plan-sentence">${UI.escapeHtml(plan && plan.sentence ? plan.sentence : '')}</p>
+      <p class="plan-sentence">${UI.escapeHtml(plan ? UI.displayPlanSentence(plan) : '')}</p>
       ${auto}
       <p class="hint">${hiddenCopy}</p>
       ${renderProgress(reading)}

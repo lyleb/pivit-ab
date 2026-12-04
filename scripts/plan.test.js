@@ -54,8 +54,9 @@ assert.strictEqual(noTraffic.ok, true);
 assert.strictEqual(noTraffic.plan.baseline_rate, 0.03);
 assert.strictEqual(noTraffic.plan.relative_effect, 0.2);
 assert.strictEqual(noTraffic.plan.estimated_weeks, null);
-assert.ok(noTraffic.plan.sentence.includes('Not enough traffic to estimate'));
+assert.ok(noTraffic.plan.sentence.includes(plan.DURATION_WAITING));
 assert.ok(!noTraffic.plan.sentence.includes('at your current traffic'));
+assert.ok(!/\bweeks?\b/.test(noTraffic.plan.sentence));
 
 const lowTraffic = plan.buildPlan({
   baseline_rate: 0.03,
@@ -67,12 +68,28 @@ const lowTraffic = plan.buildPlan({
 });
 assert.strictEqual(lowTraffic.ok, true);
 assert.ok(lowTraffic.plan.estimated_weeks > plan.MAX_DURATION_WEEKS);
-assert.ok(lowTraffic.plan.sentence.includes('Not enough traffic to estimate'));
+assert.ok(lowTraffic.plan.sentence.includes(plan.DURATION_WAITING));
 assert.ok(lowTraffic.plan.sentence.includes(lowTraffic.plan.visitors_per_variant.toLocaleString('en-GB')));
 assert.ok(!lowTraffic.plan.sentence.includes(String(lowTraffic.plan.estimated_weeks)));
+assert.ok(!lowTraffic.plan.sentence.includes('8,187'));
 assert.ok(two.plan.estimated_weeks <= plan.MAX_DURATION_WEEKS);
 assert.ok(two.plan.sentence.includes('at your current traffic'));
-assert.ok(!two.plan.sentence.includes('Not enough traffic to estimate'));
+assert.ok(!two.plan.sentence.includes(plan.DURATION_WAITING));
+
+const absurd = plan.buildPlan({
+  baseline_rate: 0.03,
+  relative_effect: 0.1,
+  effect_choice: 'medium',
+  weekly_traffic: 13,
+  min_runtime_days: 14,
+  variant_count: 2,
+});
+assert.strictEqual(absurd.ok, true);
+assert.strictEqual(absurd.plan.estimated_weeks, 8187);
+assert.ok(absurd.plan.sentence.includes(plan.DURATION_WAITING));
+assert.ok(!absurd.plan.sentence.includes('8,187'));
+assert.ok(!absurd.plan.sentence.includes('8187'));
+assert.ok(!/\bweeks?\b/.test(absurd.plan.sentence));
 assert.ok(plan.DEFAULT_BASELINE_LABEL.includes('Assumed baseline conversion rate'));
 assert.ok(plan.DEFAULT_BASELINE_LABEL.includes('3%'));
 assert.ok(plan.DEFAULT_BASELINE_LABEL.includes('10%'));

@@ -145,6 +145,77 @@
     return status === 'draft' || !(Number(visitors) > 0);
   }
 
+  // Overview checklist. A line links to the tab that does the work, and a
+  // tick means that part is already done. The card goes away once every
+  // line is ticked. Snippet verification lives on Sites. Start and pause
+  // live on the experiment header.
+  function experimentNextSteps(experiment, site) {
+    const exp = experiment || {};
+    const variants = Array.isArray(exp.variants) ? exp.variants : [];
+    const challenger = variants.some((variant) => {
+      if (!variant) return false;
+      const name = String(variant.name || '').trim();
+      if (name && !/^control$/i.test(name)) return true;
+      return Array.isArray(variant.changes) && variant.changes.length > 0;
+    });
+    const variantsDone = variants.length > 1 || challenger;
+    const sharedGoals = Array.isArray(exp.goals) ? exp.goals.length : 0;
+    const variantGoals = variants.some((variant) => variant && Array.isArray(variant.goals) && variant.goals.length > 0);
+    const goalDone = sharedGoals > 0 || variantGoals;
+    const snippetDone = !!(site && site.verified === true);
+    const startedDone = exp.status === 'running' || exp.status === 'paused' || !!exp.started_at;
+    const steps = [
+      { id: 'variants', label: 'Variants added', tab: 'variants', done: variantsDone },
+      { id: 'goal', label: 'Goal set', tab: 'goals', done: goalDone },
+      { id: 'snippet', label: 'Snippet verified', tab: 'sites', done: snippetDone },
+      { id: 'started', label: 'Started', tab: 'start', done: startedDone },
+    ];
+    return { visible: steps.some((step) => !step.done), steps };
+  }
+
+  function nextStepControl(step) {
+    const label = escapeHtml(step.label);
+    const name = step.done ? `Done: ${label}` : label;
+    if (step.tab === 'sites') {
+      return `<button type="button" class="linkish" data-go="#sites" aria-label="${name}">${label}</button>`;
+    }
+    if (step.tab === 'start') {
+      return `<button type="button" class="linkish" data-action="focus-start" aria-label="${name}">${label}</button>`;
+    }
+    return `<button type="button" class="linkish" data-action="tab" data-tab="${escapeHtml(step.tab)}" aria-label="${name}">${label}</button>`;
+  }
+
+  function nextStepsHtml(experiment, site) {
+    const state = experimentNextSteps(experiment, site);
+    if (!state.visible) return '';
+    const items = state.steps.map((step) => {
+      const klass = step.done ? ' class="is-done"' : '';
+      const tick = step.done ? '✓' : '';
+      return `<li${klass}><span class="tick" aria-hidden="true">${tick}</span>${nextStepControl(step)}</li>`;
+    }).join('');
+    return `<div class="card" id="next-steps"><div class="kicker">Next steps</div><ul class="next-steps">${items}</ul></div>`;
+  }
+
+  // A plan saved before the duration cap can still say "roughly 8,187 weeks".
+  // Rebuild the sentence from the figures so that number is not shown.
+  function displayPlanSentence(stored) {
+    if (!stored || typeof stored !== 'object') return '';
+    if (stored.demo === true) return stored.sentence || '';
+    if (plan && typeof plan.planSentence === 'function' && stored.visitors_per_variant != null) {
+      return plan.planSentence({
+        visitorsPerVariant: stored.visitors_per_variant,
+        estimatedWeeks: stored.estimated_weeks,
+      });
+    }
+    const text = String(stored.sentence || '');
+    if (/\b[\d,]{4,}\s+weeks?\b/.test(text)) {
+      return plan && plan.DURATION_WAITING
+        ? plan.DURATION_WAITING
+        : "We'll estimate duration once your site has some traffic.";
+    }
+    return text;
+  }
+
   function statusAction(status) {
     if (status === 'draft') return { label: 'Start experiment', next: 'running' };
     if (status === 'running') return { label: 'Pause', next: 'paused' };
@@ -195,11 +266,18 @@
     const intro = small
       ? `<p class="hint">Same baseline, change and variants as the plan above. Only the weekly visits change. A small site is ${escapeHtml(small.range)}.</p>`
       : '';
-    const cards = examples.map((row) => `<section class="site-example">
+    const cards = examples.map((row) => {
+      let sentence = row.sentence;
+      if (Number(row.estimated_weeks) > (plan.MAX_DURATION_WEEKS || 52)) {
+        const visitors = Number(row.visitors_per_variant).toLocaleString('en-GB');
+        sentence = `You'll need about ${visitors} visitors per variant. More than a year at ${row.weekly_label} visits a week.`;
+      }
+      return `<section class="site-example">
         <h3>${escapeHtml(row.label)}</h3>
         <p class="range">${escapeHtml(row.range)}, at ${escapeHtml(row.weekly_label)} visits a week</p>
-        <p class="plan-sentence">${escapeHtml(row.sentence)}</p>
-      </section>`).join('');
+        <p class="plan-sentence">${escapeHtml(sentence)}</p>
+      </section>`;
+    }).join('');
     return `${intro}<div class="site-examples">${cards}</div>`;
   }
 
@@ -2008,6 +2086,9 @@
     resultsGated,
     overviewBanner,
     showNextSteps,
+    experimentNextSteps,
+    nextStepsHtml,
+    displayPlanSentence,
     statusAction,
     liveTimingNote,
     displayedStatus,
