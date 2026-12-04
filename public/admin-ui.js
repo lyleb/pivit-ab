@@ -633,17 +633,30 @@
     preview: '#preview',
     started: '#status',
   };
+  const GETTING_STARTED_ORDER = ['site', 'snippet', 'test', 'preview', 'started'];
+  // Owner-only actions. A Member or a View person still sees the step.
   const GETTING_STARTED_OWNER = { site: true, snippet: false, test: true, preview: false, started: true };
+  const GETTING_STARTED_SHARED = 'Each step ticks from what pivitlab has actually seen. You can create a test before the snippet has been seen. You cannot start a test until it has.';
 
-  // Which Start here steps are ticked, waiting, or hidden for a Member.
-  // Waiting copy is the line under a step that cannot be done yet.
+  function gettingStartedAllowed(canChange, id) {
+    if (canChange === true) return true;
+    if (canChange && typeof canChange === 'object') return canChange[id] === true;
+    return GETTING_STARTED_OWNER[id] !== true;
+  }
+
+  // Which Start here step is open. The facts still come from the account.
+  // One step is open: the first that has not ticked. Earlier ticks stay as
+  // one line. Later steps stay as titles. `action` is the button, and it is
+  // off when this person cannot do that step. `waiting` is unchanged, and
+  // the card does not print it on every row.
   function gettingStartedState(checklist, canChange) {
     const steps = checklist && Array.isArray(checklist.steps) ? checklist.steps : [];
     const done = {};
-    ['site', 'snippet', 'test', 'preview', 'started'].forEach((id) => {
+    GETTING_STARTED_ORDER.forEach((id) => {
       const found = steps.find((step) => step && step.id === id);
       done[id] = !!(found && found.done);
     });
+    const openId = GETTING_STARTED_ORDER.find((id) => !done[id]) || '';
     function waiting(id) {
       if (done[id]) return '';
       if ((id === 'snippet' || id === 'test') && !done.site) return 'Available once you have added a site';
@@ -651,13 +664,37 @@
       if ((id === 'preview' || id === 'started') && !done.snippet) return 'Available once your snippet has been seen';
       return '';
     }
-    return ['site', 'snippet', 'test', 'preview', 'started'].map((id) => ({
+    return GETTING_STARTED_ORDER.map((id) => ({
       id,
       done: done[id],
-      hidden: canChange !== true && GETTING_STARTED_OWNER[id] === true,
+      hidden: false,
+      open: id === openId,
+      future: !done[id] && id !== openId,
+      action: id === openId && gettingStartedAllowed(canChange, id),
       waiting: waiting(id),
       href: GETTING_STARTED_LINKS[id],
     }));
+  }
+
+  function gettingStartedProgress(states) {
+    const steps = Array.isArray(states) ? states : [];
+    const total = steps.length;
+    const done = steps.filter((step) => step && step.done === true).length;
+    return {
+      done,
+      total,
+      label: done + ' of ' + total + ' done',
+      ratio: total ? done / total : 0,
+    };
+  }
+
+  // The card is absent once the account has finished, or once a test has
+  // been started, or once it has been hidden. A finished card does not stay
+  // on screen as a summary.
+  function gettingStartedVisible(checklist) {
+    if (!checklist || checklist.visible !== true) return false;
+    if (checklist.complete === true) return false;
+    return true;
   }
 
   function clientLoginUrl(origin) {
@@ -2136,6 +2173,9 @@
     siteChoiceState,
     installCheckLine,
     gettingStartedState,
+    gettingStartedProgress,
+    gettingStartedVisible,
+    GETTING_STARTED_SHARED,
     clientLoginUrl,
     previewExampleUrl,
     shouldShowSignpost,
