@@ -15,7 +15,7 @@ The names stored in the database stay as they are (`accounts`, `clients`, sessio
 
 ## Your first test
 
-Experiments shows **Start here**, under the list, until a test has been started. Each step links to the place you do it, and it ticks only when pivitlab has actually seen that step. You can hide the card. The same path is linked from the create wizard.
+Experiments shows **Start here**, under the list, until every step is done. The card is a count, such as 2 of 5 done, and a thin bar. Only the next step is open, with a short line and one button. Finished steps are a ticked line. Later steps are the title only. The shared rules are written once. It ticks from what pivitlab has actually seen. When every step is done, the card goes and does not come back. A started test hides it as well. You can hide it before then. A Member sees the same progress, without a button they cannot use. The same path is linked from the create wizard.
 
 1. **Add a site and install the snippet.** Open Sites and add the website. For the Fernhill shop that is `demo.pivitlab.com`. Copy the snippet and paste it before the closing body tag on every page you might test. The snippet includes the site key, so pivitlab can tell the visit is yours. On the site card, **Edit** changes the name and the website. **Remove** asks you to confirm. pivitlab will not remove a site while a test on it is running. Draft and paused tests on that site are archived, and their results stay.
 2. **Check it's been seen.** Open the site in a browser. The checklist changes once a page on that domain loads the snippet. You can build a test before this ticks. You cannot start a test until it does.

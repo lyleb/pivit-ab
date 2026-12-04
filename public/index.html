@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>pivitlab</title>
-<link rel="stylesheet" href="/assets/pivit.css?v=9">
+<link rel="stylesheet" href="/assets/pivit.css?v=10">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="/url-match.js"></script>
 <script src="/plan.js"></script>
@@ -122,12 +122,16 @@
   .tabs button.active { color: #fff; border-bottom-color: var(--indigo); }
   .checklist { margin: 8px 0 0; padding-left: 18px; }
   .checklist li { margin: 4px 0; }
-  .setup-link { color: inherit; font-weight: 700; }
-  .setup-list li.is-waiting { color: var(--text-muted); }
-  .setup-list li.is-waiting .setup-num { opacity: 0.45; }
-  .setup-list li.is-waiting .setup-actions { display: none; }
-  .setup-list li.is-waiting .setup-link { pointer-events: none; text-decoration: none; }
-  .setup-wait { margin: 6px 0 0; }
+  ul.next-steps { list-style: none; margin: 10px 0 0; padding: 0; }
+  ul.next-steps li { display: flex; align-items: baseline; gap: 8px; margin: 7px 0; }
+  ul.next-steps .tick { width: 1.1em; flex: 0 0 1.1em; font-weight: 700; color: transparent; }
+  ul.next-steps li.is-done .tick { color: var(--mint); }
+  ul.next-steps .linkish { font-weight: 650; }
+  .danger-zone { border-color: rgba(240, 113, 120, 0.55); margin-top: 28px; max-width: 640px; }
+  .danger-zone h2 { color: var(--danger); font-size: 1.05em; margin: 0 0 8px; }
+  details.test-traffic-tools.card { padding: 0; margin-top: 22px; }
+  details.test-traffic-tools > summary { background: transparent; padding: 16px 22px; font-size: 1em; }
+  details.test-traffic-tools .accordion-body { padding: 0 22px 18px; }
   .activity-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.88em; }
   .activity-row:last-child { border-bottom: none; }
   .placeholder {
@@ -185,8 +189,24 @@
     padding: 12px 0; border-bottom: 1px solid var(--border);
   }
   .site-row:last-child { border-bottom: none; }
+  .site-main { flex: 1 1 0%; min-width: 0; }
   .site-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
   .site-actions button { margin: 0; }
+  /* Phones use the same 720px breakpoint as the rest of the dashboard.
+     Side by side, the buttons squeezed the name and the status wrapped
+     one word per line. The name takes the full width, then the status,
+     then the buttons. */
+  @media (max-width: 720px) {
+    .site-row { flex-direction: column; align-items: stretch; }
+    .site-main,
+    .site-actions { flex: none; width: auto; max-width: 100%; min-width: 0; }
+    .site-name,
+    .site-domain {
+      display: block; min-width: 0; max-width: 100%; overflow-wrap: anywhere;
+    }
+    .site-status { display: block; margin-top: 2px; white-space: nowrap; }
+    .site-actions { justify-content: flex-start; }
+  }
   .snippet-check { margin: 8px 0 0; padding-left: 1.15em; }
   .snippet-check li { margin: 0.35em 0; }
   .site-confirm {
@@ -849,12 +869,13 @@
       </div>
       <div class="card" id="first-run" data-home-main hidden>
         <div class="first-run-head">
-          <div>
-            <h2>Start here</h2>
-            <p class="hint" id="first-run-intro">Add a site and install the snippet, check it's been seen, create your first test, preview it, then start it. Each step ticks from what pivitlab has actually seen. It hides once a test has been started, or when you hide it. <a href="/help.html#your-first-test">Your first test</a> walks through a headline change and a button click.</p>
-          </div>
-          <button type="button" class="btn-ghost" id="first-run-dismiss">Hide checklist</button>
+          <h2>Start here</h2>
+          <p class="first-run-count" id="first-run-count">0 of 5 done</p>
         </div>
+        <div class="first-run-bar" id="first-run-bar" role="progressbar" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0" aria-valuetext="0 of 5 done" aria-labelledby="first-run-count">
+          <span id="first-run-bar-fill"></span>
+        </div>
+        <p class="hint" id="first-run-intro">Each step ticks from what pivitlab has actually seen. You can create a test before the snippet has been seen. You cannot start a test until it has. <a href="/help.html#your-first-test">Your first test</a> walks through a headline change and a button click.</p>
         <div id="setup-site-wrap" class="site-picker" hidden>
           <label for="setup-site">Site</label>
           <select id="setup-site">
@@ -862,82 +883,71 @@
           </select>
           <p class="hint">This agency has more than one site. Choose which site the snippet and the first test are for. pivitlab remembers the choice.</p>
         </div>
-        <ol class="setup-list">
-          <li id="step-site" data-owner-step>
-            <span class="setup-num">1</span>
-            <div style="flex:1;min-width:0;">
-              <a class="setup-link" href="#sites-card">Add a site and install the snippet</a>
-              <span class="setup-state">To do</span>
-              <p class="hint setup-wait" hidden></p>
-              <div class="setup-actions">
-                <p class="hint">This is the website the test will run on. Paste the snippet before the closing body tag. It includes your site key. If you signed up with a website, the site is already ticked.</p>
-                <p class="hint" id="step-site-host" style="margin:4px 0 0;">Add the site you want to test.</p>
-                <form id="add-site-form" hidden style="margin-top:10px;">
+        <ol class="first-run-steps" id="first-run-steps">
+          <li id="step-site" data-step="site">
+            <span class="first-run-mark" aria-hidden="true"></span>
+            <div class="first-run-body">
+              <p class="first-run-title">Add a site and install the snippet</p>
+              <div class="first-run-detail">
+                <p class="hint" id="step-site-host">Add the site you want to test.</p>
+                <form id="add-site-form" data-step-action hidden>
                   <label for="add-site-website">Website</label>
                   <input id="add-site-website" placeholder="example.co.uk" spellcheck="false" autocapitalize="off">
                   <button type="submit" class="form-actions" id="add-site-btn">Add site</button>
                   <p id="add-site-error" class="error-msg"></p>
                   <p id="add-site-warning" class="banner" role="status" hidden></p>
                 </form>
+              </div>
+            </div>
+          </li>
+          <li id="step-snippet" data-step="snippet">
+            <span class="first-run-mark" aria-hidden="true"></span>
+            <div class="first-run-body">
+              <p class="first-run-title">Check it's been seen</p>
+              <div class="first-run-detail">
+                <p class="hint">Paste the snippet before the closing body tag, then open the site.</p>
+                <p class="hint" id="step-check-text">Waiting for a page on your site to load the snippet.</p>
                 <pre id="first-run-snippet"></pre>
-                <button type="button" class="btn-ghost" id="first-run-copy">Copy snippet</button>
+                <button type="button" id="first-run-copy" data-step-action>Copy snippet</button>
                 <span id="first-run-copied" class="hint"></span>
               </div>
             </div>
           </li>
-          <li id="step-snippet">
-            <span class="setup-num">2</span>
-            <div style="flex:1;min-width:0;">
-              <a class="setup-link" href="#sites-card">Check it's been seen</a>
-              <span class="setup-state">To do</span>
-              <p class="hint setup-wait" hidden></p>
-              <div class="setup-actions">
-                <p class="hint">Open the site in a browser. This ticks when a page on that domain loads the snippet. You can create a test before it ticks. You cannot start a test until it does.</p>
-                <p class="hint" id="step-check-text" style="margin:8px 0 0;">Waiting for a page on your site to load the snippet.</p>
+          <li id="step-test" data-step="test">
+            <span class="first-run-mark" aria-hidden="true"></span>
+            <div class="first-run-body">
+              <p class="first-run-title">Create your first test</p>
+              <div class="first-run-detail">
+                <p class="hint">Save a draft. Visitors still see the normal page.</p>
+                <button type="button" id="first-run-create" data-step-action disabled>Create your first test</button>
               </div>
             </div>
           </li>
-          <li id="step-test" data-owner-step>
-            <span class="setup-num">3</span>
-            <div style="flex:1;min-width:0;">
-              <a class="setup-link" href="#create">Create your first test</a>
-              <span class="setup-state">To do</span>
-              <p class="hint setup-wait" hidden></p>
-              <div class="setup-actions">
-                <p class="hint">A test compares the page you have now with one change. It stays a draft, so visitors still see the normal page. This step ticks when a test exists, even if the snippet has not been seen yet.</p>
-                <p class="hint" id="step-test-done" hidden>You have a test saved. It stays a draft until you start it.</p>
-                <button type="button" id="first-run-create" disabled>Create your first test</button>
-              </div>
-            </div>
-          </li>
-          <li id="step-preview">
-            <span class="setup-num">4</span>
-            <div style="flex:1;min-width:0;">
-              <a class="setup-link" href="#preview">Preview it</a>
-              <span class="setup-state">To do</span>
-              <p class="hint setup-wait" hidden></p>
-              <div class="setup-actions">
-                <p class="hint">Open Preview to see the saved variant. This step ticks when a visit with ?pivit_qa=1 arrives. Those views stay out of the results. Open the same page with ?pivit_qa=0 when this browser should count as a normal visitor again.</p>
+          <li id="step-preview" data-step="preview">
+            <span class="first-run-mark" aria-hidden="true"></span>
+            <div class="first-run-body">
+              <p class="first-run-title">Preview it</p>
+              <div class="first-run-detail">
+                <p class="hint">Open the page with ?pivit_qa=1. Those views stay out of the results. Open the same page with ?pivit_qa=0 when this browser should count as a normal visitor again.</p>
                 <p class="mono" id="first-run-preview-url">https://example.co.uk/?pivit_qa=1</p>
-                <button type="button" class="btn-ghost" id="first-run-preview-copy">Copy preview address</button>
+                <button type="button" id="first-run-preview-copy" data-step-action>Copy preview address</button>
                 <span id="first-run-preview-copied" class="hint"></span>
               </div>
             </div>
           </li>
-          <li id="step-start" data-owner-step>
-            <span class="setup-num">5</span>
-            <div style="flex:1;min-width:0;">
-              <a class="setup-link" href="#status">Start it</a>
-              <span class="setup-state">To do</span>
-              <p class="hint setup-wait" hidden></p>
-              <div class="setup-actions">
-                <p class="hint">When the snippet has been seen and the preview looks right, open the test and choose Start. Until then it stays a draft. pivitlab will refuse to start while the snippet has not been seen.</p>
-                <button type="button" class="btn-ghost" id="first-run-open" hidden>Open your draft</button>
+          <li id="step-start" data-step="started">
+            <span class="first-run-mark" aria-hidden="true"></span>
+            <div class="first-run-body">
+              <p class="first-run-title">Start it</p>
+              <div class="first-run-detail">
+                <p class="hint">Open the test and choose Start.</p>
+                <button type="button" id="first-run-open" data-step-action hidden>Open your draft</button>
               </div>
             </div>
           </li>
         </ol>
         <p id="first-run-conflict" class="banner" hidden>This domain is already in use. A test runs only where this site's snippet is installed.</p>
+        <button type="button" class="first-run-hide" id="first-run-dismiss">Hide checklist</button>
       </div>
       <p id="first-run-phone" class="phone-only-note" role="note" data-desktop-only="The getting-started checklist"></p>
       <div class="card" id="sites-card" data-home-main>
@@ -1873,6 +1883,7 @@ async function callApi(path, options = {}) {
 
 let sessionMe = null;
 let firstRunTimer = null;
+let checklistFinishSent = false;
 
 async function requireOwnerSession() {
   try {
@@ -1937,7 +1948,7 @@ function paintHomeAccess() {
     if (!none || el.id === 'first-run') return;
     el.hidden = true;
   });
-  if (kind) {
+  if (kind === 'none') {
     const card = document.getElementById('first-run');
     if (card) card.hidden = true;
     const unverified = document.getElementById('unverified-banner');
@@ -2732,8 +2743,30 @@ function checklistStepDone(checklist, id) {
   return !!(found && found.done);
 }
 
+function gettingStartedAccess() {
+  if (agencyCanChange()) return true;
+  return {
+    site: false,
+    snippet: true,
+    test: UI.canCreateExperiment(sessionMe),
+    preview: true,
+    started: UI.collaboratorKind(sessionMe) === 'edit',
+  };
+}
+
 function applyGettingStarted(checklist) {
-  const states = UI.gettingStartedState(checklist, agencyCanChange());
+  const states = UI.gettingStartedState(checklist, gettingStartedAccess());
+  const progress = UI.gettingStartedProgress(states);
+  const count = document.getElementById('first-run-count');
+  if (count) count.textContent = progress.label;
+  const bar = document.getElementById('first-run-bar');
+  if (bar) {
+    bar.setAttribute('aria-valuemax', String(progress.total));
+    bar.setAttribute('aria-valuenow', String(progress.done));
+    bar.setAttribute('aria-valuetext', progress.label);
+  }
+  const fill = document.getElementById('first-run-bar-fill');
+  if (fill) fill.style.width = (progress.ratio * 100) + '%';
   const ids = {
     site: 'step-site',
     snippet: 'step-snippet',
@@ -2744,21 +2777,27 @@ function applyGettingStarted(checklist) {
   states.forEach((step) => {
     const item = document.getElementById(ids[step.id]);
     if (!item) return;
-    item.hidden = step.hidden === true;
-    item.classList.toggle('done', step.done === true);
-    item.classList.toggle('is-waiting', !!step.waiting && step.done !== true);
-    const state = item.querySelector('.setup-state');
-    if (state) state.textContent = step.done ? 'Done' : (step.waiting ? 'Waiting' : 'To do');
-    const wait = item.querySelector('.setup-wait');
-    if (wait) {
-      wait.hidden = !step.waiting || step.done === true;
-      wait.textContent = step.waiting || '';
-    }
-    const link = item.querySelector('.setup-link');
-    if (link) {
-      if (step.waiting && step.done !== true) link.removeAttribute('href');
-      else if (step.href) link.setAttribute('href', step.href);
-    }
+    item.hidden = false;
+    item.classList.toggle('is-done', step.done === true);
+    item.classList.toggle('is-open', step.open === true);
+    item.classList.toggle('is-future', step.future === true);
+    if (step.open) item.setAttribute('aria-current', 'step');
+    else item.removeAttribute('aria-current');
+    item.querySelectorAll('[data-step-action]').forEach((el) => {
+      if (step.action !== true) {
+        el.hidden = true;
+        return;
+      }
+      if (el.id === 'first-run-open') {
+        el.hidden = !el.dataset.id;
+        return;
+      }
+      if (el.id === 'first-run-create') {
+        el.hidden = accountSites.length === 0;
+        return;
+      }
+      el.hidden = false;
+    });
   });
 }
 
@@ -2946,8 +2985,8 @@ function paintIntegrations(sites) {
     const id = UI.escapeHtml(site.id);
     const label = UI.escapeHtml(domainLabel(site) || site.name || 'Site');
     return `<div class="site-row" data-site-id="${id}">
-      <div style="flex:1;min-width:0;">
-        <strong>${label}</strong>
+      <div class="site-main">
+        <strong class="site-name">${label}</strong>
         <form class="site-ga4" data-ga4-form="${id}">
           <label for="ga4-id-${id}">GA4 measurement ID</label>
           <input id="ga4-id-${id}" data-ga4-id value="${UI.escapeHtml(site.ga4_measurement_id || '')}" placeholder="G-XXXXXXXXXX" spellcheck="false" autocapitalize="off" autocomplete="off"${readOnly ? ' disabled' : ''}>
@@ -3055,10 +3094,10 @@ function paintSitesCard(sites) {
         <p class="error-msg" data-site-remove-error></p>
       </div>`;
     return `<div class="site-row" data-site-id="${UI.escapeHtml(site.id)}">
-      <div style="flex:1;min-width:0;">
-        <strong>${UI.escapeHtml(title)}</strong>
-        ${domain && title !== domain ? `<span class="hint">${UI.escapeHtml(domain)}</span>` : ''}
-        <span class="hint">${seen}</span>
+      <div class="site-main">
+        <strong class="site-name">${UI.escapeHtml(title)}</strong>
+        ${domain && title !== domain ? `<span class="hint site-domain">${UI.escapeHtml(domain)}</span>` : ''}
+        <span class="hint site-status">${seen}</span>
         ${warning}
         ${form}
         ${signalsSwitch}
@@ -3138,55 +3177,39 @@ function paintFirstRun(setup) {
   const site = setup && setup.site;
   const checklist = (setup && setup.checklist) || {};
   const host = document.getElementById('step-site-host');
-  const form = document.getElementById('add-site-form');
   const conflict = document.getElementById('first-run-conflict');
   const create = document.getElementById('first-run-create');
-  const testDoneHint = document.getElementById('step-test-done');
   const checkText = document.getElementById('step-check-text');
   const previewUrl = document.getElementById('first-run-preview-url');
   const openDraft = document.getElementById('first-run-open');
-  const siteDone = checklistStepDone(checklist, 'site');
-  const snippetDone = checklistStepDone(checklist, 'snippet');
-  const testDone = checklistStepDone(checklist, 'test');
-  applyGettingStarted(checklist);
   const domain = domainLabel(site);
   if (site) {
-    form.hidden = true;
-    host.textContent = domain;
+    if (host) host.textContent = domain;
     if (typeof site.public_key === 'string') snippetSiteKey = site.public_key;
     document.getElementById('first-run-snippet').textContent = displayedSnippet();
     conflict.hidden = !site.conflict;
     if (site.conflict) conflict.textContent = UI.DOMAIN_IN_USE_WARNING;
   } else if (accountSites.length > 1) {
-    form.hidden = true;
-    host.textContent = 'Choose a site.';
+    if (host) host.textContent = 'Choose a site.';
     document.getElementById('first-run-snippet').textContent = 'Choose a site to get the snippet.';
     conflict.hidden = true;
   } else {
-    form.hidden = !agencyCanChange();
-    host.textContent = 'Add the site you want to test.';
+    if (host) host.textContent = 'Add the site you want to test.';
     document.getElementById('first-run-snippet').textContent = 'Add your site to get the snippet.';
     conflict.hidden = true;
   }
   const line = UI.installCheckLine(site, domain);
-  checkText.textContent = line.text;
-  checkText.className = line.problem ? 'error-msg' : 'hint';
+  if (checkText) {
+    checkText.textContent = line.text;
+    checkText.className = line.problem ? 'error-msg' : 'hint';
+  }
   if (previewUrl) previewUrl.textContent = UI.previewExampleUrl(domain);
-  if (create) {
-    create.hidden = !agencyCanChange() || testDone || accountSites.length === 0;
-    create.disabled = !site;
-  }
-  if (testDoneHint) {
-    testDoneHint.hidden = !testDone;
-    testDoneHint.textContent = checklistStepDone(checklist, 'started')
-      ? 'You have a test, and it has been started.'
-      : 'You have a test saved. It stays a draft until you start it.';
-  }
+  if (create) create.disabled = !site;
   if (openDraft) {
     const draft = (experimentsCache || []).find((exp) => exp.status === 'draft');
-    openDraft.hidden = !draft;
     openDraft.dataset.id = draft ? draft.id : '';
   }
+  applyGettingStarted(checklist);
 }
 
 function stopFirstRunPoll() {
@@ -3203,11 +3226,12 @@ async function refreshFirstRun() {
   const card = document.getElementById('first-run');
   const unverified = document.getElementById('unverified-banner');
   const dismiss = document.getElementById('first-run-dismiss');
-  if (UI.collaboratorKind(sessionMe)) {
+  if (UI.collaboratorKind(sessionMe) === 'none') {
     const result = await callApi('/api/setup');
     if (result.ok) applyAccountSites(result.data);
     paintHomeAccess();
     stopFirstRunPoll();
+    if (card) card.hidden = true;
     return;
   }
   const result = await callApi('/api/setup');
@@ -3217,9 +3241,13 @@ async function refreshFirstRun() {
     return;
   }
   const checklist = result.data.checklist || {};
-  const show = checklist.visible === true;
+  const show = UI.gettingStartedVisible(checklist);
   card.hidden = !show;
   if (dismiss) dismiss.hidden = !agencyCanChange();
+  if (checklist.complete === true && checklist.dismissed !== true && agencyCanChange() && !checklistFinishSent) {
+    checklistFinishSent = true;
+    callApi('/api/setup/dismiss', { method: 'POST', headers: authHeaders() });
+  }
   applyAccountSites(result.data);
   const site = result.data.site;
   if (unverified) {
@@ -3443,7 +3471,7 @@ function stripMemberControls(root) {
   });
   const addRow = document.getElementById('add-variant-row');
   if (addRow && scope.contains(addRow) && !editing) addRow.hidden = true;
-  ['settings-name', 'settings-url', 'settings-match', 'settings-element', 'settings-activation', 'settings-activation-value', 'settings-activation-js', 'settings-hosts', 'settings-client', 'settings-status', 'settings-ga4', 'settings-datalayer'].forEach((id) => {
+  ['settings-name', 'settings-url', 'settings-match', 'settings-element', 'settings-activation', 'settings-activation-value', 'settings-activation-js', 'settings-hosts', 'settings-client', 'settings-ga4', 'settings-datalayer'].forEach((id) => {
     const el = document.getElementById(id);
     if (el && scope.contains(el)) el.disabled = true;
   });
@@ -4247,7 +4275,6 @@ function renderDetail() {
   // Draft can show the empty-state banner immediately. Other statuses wait for
   // the activity request so a live test doesn't flash "no traffic".
   const banner = exp.status === 'draft' ? UI.overviewBanner('draft', 0) : { show: false, text: '' };
-  const next = exp.status === 'draft';
   let planSavedNote = '';
   try {
     if (sessionStorage.getItem('pivit-plan-saved') === exp.id) {
@@ -4255,8 +4282,7 @@ function renderDetail() {
       sessionStorage.removeItem('pivit-plan-saved');
     }
   } catch (err) { /* private mode */ }
-  const statusChoices = ['draft', 'running', 'paused'].concat(exp.status === 'archived' ? ['archived'] : []);
-  const statusOptions = statusChoices.map((value) => `<option value="${value}">${value}</option>`).join('');
+  const siteForSteps = accountSites.find((site) => site && currentDetail.site_id && String(site.id) === String(currentDetail.site_id)) || null;
 
   document.getElementById('detail-root').innerHTML = `
     ${planSavedNote}
@@ -4311,14 +4337,7 @@ function renderDetail() {
           <p class="hint" id="overview-event-line">Created ${UI.escapeHtml(created)} · Checking activity…</p>
           ${UI.isDemoTest(exp) ? `<p class="hint">${UI.escapeHtml(UI.demoRuntimeNote())} A demo test cannot be switched to live. Real visitors are ignored.</p>` : ''}
         </div>
-        <div class="card" id="next-steps" ${next ? '' : 'hidden'}>
-          <div class="kicker">Next steps</div>
-          <ul class="checklist">
-            <li>Confirm the snippet is on the page</li>
-            <li>Preview both variants</li>
-            <li>Start when ready to split traffic</li>
-          </ul>
-        </div>
+        ${UI.nextStepsHtml(exp, siteForSteps)}
       </div>
       <div class="card" style="margin-top:14px;">
         <h2>Recent activity</h2>
@@ -4366,6 +4385,65 @@ function renderDetail() {
 
     <div data-tab-panel="results" hidden>
       <div id="revision-notice" hidden></div>
+      <div id="plan-panel"></div>
+      <div id="results-gate" class="card">
+        <div class="banner" id="results-gate-banner"><span id="results-gate-text">Loading results…</span></div>
+        <div class="placeholder phone-hide"><strong>Conversion chart</strong>Shown once this experiment is running and has visitors.</div>
+        <div class="placeholder phone-hide"><strong>Probability best</strong>Hidden until there is traffic to read. A draft does not show a 50/50 split.</div>
+        <div class="inline-actions" style="margin-top:14px;">
+          <button type="button" class="btn-ghost" data-action="export">Export CSV</button>
+        </div>
+      </div>
+      <div id="results-live" hidden>
+        <div class="card">
+          <p class="phone-only-note" role="note" data-desktop-only="The results table|charts|Bayesian analysis"></p>
+          <div class="phone-hide">
+          <label for="visitor-type-filter">Visitors <span class="hint">(filters the table and rate chart)</span></label>
+          <select id="visitor-type-filter">
+            <option value="">All visitors</option>
+            <option value="new">New only</option>
+            <option value="returning">Returning only</option>
+          </select>
+          <p id="results-msg" class="hint"></p>
+          <p class="hint">Conversions are unique visitors. Conversion events count every goal hit, including repeats from the same visitor. The rate uses conversions, so it cannot go above 100%.</p>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Results by variant (scrolls sideways)">
+            <table id="results-table" style="display:none">
+              <thead><tr><th>Variant</th><th class="num">Visitors</th><th class="num">New</th><th class="num">Returning</th><th class="num">Clicks</th><th class="num">Conversions</th><th class="num">Conversion events</th><th class="num">Rate</th></tr></thead>
+              <tbody id="results-body"></tbody>
+            </table>
+          </div>
+          <div id="goal-breakdown" hidden></div>
+          <div id="goal-funnel" hidden></div>
+          <p class="hint table-scroll-hint">Swipe the table sideways for more columns.</p>
+          <div class="chart-wrap rate-wrap" id="rate-chart-wrap" hidden><canvas id="rate-chart"></canvas></div>
+          <div style="margin-top:16px;" class="inline-actions">
+            <span class="hint">Trend:</span>
+            <button type="button" class="btn-ghost trend-toggle-btn" id="trend-mode-cumulative" data-action="trend" data-mode="cumulative">Cumulative</button>
+            <button type="button" class="btn-ghost trend-toggle-btn" id="trend-mode-daily" data-action="trend" data-mode="daily">Daily</button>
+          </div>
+          <div class="chart-wrap trend-wrap"><canvas id="trend-chart" style="display:none"></canvas></div>
+          <div class="inline-actions" style="margin-top:14px;">
+            <button type="button" class="btn-ghost" id="refresh-results-btn" data-action="refresh-results">Refresh</button>
+          </div>
+          <h3 id="bayesian-heading" style="margin-top:22px;">Bayesian analysis</h3>
+          <details>
+            <summary>How probability best is calculated</summary>
+            <div class="accordion-body hint">Each variant’s true conversion rate is treated as uncertain, and that range narrows as data comes in. Probability best is the chance that variant is genuinely ahead, not just lucky.</div>
+          </details>
+          <div id="bayesian-warning" class="hint" style="display:none; color:var(--warn); font-weight:650;"></div>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Bayesian analysis (scrolls sideways)">
+            <table id="bayesian-table" style="display:none">
+              <thead><tr><th>Variant</th><th class="num">Visitors</th><th class="num">Conversions</th><th class="num">Est. rate (95% range)</th><th class="num">Probability best</th></tr></thead>
+              <tbody id="bayesian-body"></tbody>
+            </table>
+          </div>
+          <p class="hint table-scroll-hint">Swipe the table sideways for more columns.</p>
+          </div>
+          <div class="inline-actions" style="margin-top:14px;">
+            <button type="button" class="btn-ghost" id="export-results-btn" data-action="export">Export CSV</button>
+          </div>
+        </div>
+      </div>
       <div class="card split-check-card" id="split-check-card">
         <div class="split-check-head">
           <div>
@@ -4377,10 +4455,10 @@ function renderDetail() {
         <div id="srm-panel" class="srm-early">Checking the split…</div>
       </div>
       <div id="change-applied-panel"></div>
-      <div id="plan-panel"></div>
-      <p class="phone-only-note" role="note" data-desktop-only="Managing test traffic"></p>
-      <div class="card phone-hide" id="test-traffic-card">
-        <h2>Test traffic</h2>
+      ${canEditExperiment(exp) ? `<p class="phone-only-note" role="note" data-desktop-only="Managing test traffic"></p>
+      <details class="card test-traffic-tools phone-hide" id="test-traffic-card">
+        <summary>Test traffic tools</summary>
+        <div class="accordion-body">` : '<div hidden id="test-traffic-card">'}
         ${UI.isDemoTest(exp) ? `<p class="hint" style="margin-top:0;">This demo test counts test traffic only. The table, the chart and the verdict are that result. Real visitors are ignored and are not bucketed. ${UI.escapeHtml(UI.demoRuntimeNote())}</p>` : `<p class="hint" style="margin-top:0;">Test traffic is left out of the table, the chart, the trend and the CSV. Include test traffic puts it back. Remove hides it until you restore it. Nothing here is deleted.</p>
         <section id="test-results-panel" aria-labelledby="test-results-title">
           <h3 id="test-results-title">Test traffic results</h3>
@@ -4418,60 +4496,7 @@ function renderDetail() {
             <tbody id="test-audit-body"></tbody>
           </table>
         </div>
-      </div>
-      <div id="results-gate" class="card">
-        <div class="banner" id="results-gate-banner"><span id="results-gate-text">Loading results…</span></div>
-        <div class="placeholder phone-hide"><strong>Conversion chart</strong>Shown once this experiment is running and has visitors.</div>
-        <div class="placeholder phone-hide"><strong>Probability best</strong>Hidden until there is traffic to read. A draft does not show a 50/50 split.</div>
-      </div>
-      <div id="results-live" hidden>
-        <div class="card">
-          <p class="phone-only-note" role="note" data-desktop-only="The results table|charts|Bayesian analysis"></p>
-          <div class="phone-hide">
-          <label for="visitor-type-filter">Visitors <span class="hint">(filters the table and rate chart)</span></label>
-          <select id="visitor-type-filter">
-            <option value="">All visitors</option>
-            <option value="new">New only</option>
-            <option value="returning">Returning only</option>
-          </select>
-          <p id="results-msg" class="hint"></p>
-          <p class="hint">Conversions are unique visitors. Conversion events count every goal hit, including repeats from the same visitor. The rate uses conversions, so it cannot go above 100%.</p>
-          <div class="table-scroll" tabindex="0" role="region" aria-label="Results by variant (scrolls sideways)">
-            <table id="results-table" style="display:none">
-              <thead><tr><th>Variant</th><th class="num">Visitors</th><th class="num">New</th><th class="num">Returning</th><th class="num">Clicks</th><th class="num">Conversions</th><th class="num">Conversion events</th><th class="num">Rate</th></tr></thead>
-              <tbody id="results-body"></tbody>
-            </table>
-          </div>
-          <div id="goal-breakdown" hidden></div>
-          <div id="goal-funnel" hidden></div>
-          <p class="hint table-scroll-hint">Swipe the table sideways for more columns.</p>
-          <div class="chart-wrap rate-wrap" id="rate-chart-wrap" hidden><canvas id="rate-chart"></canvas></div>
-          <div style="margin-top:16px;" class="inline-actions">
-            <span class="hint">Trend:</span>
-            <button type="button" class="btn-ghost trend-toggle-btn" id="trend-mode-cumulative" data-action="trend" data-mode="cumulative">Cumulative</button>
-            <button type="button" class="btn-ghost trend-toggle-btn" id="trend-mode-daily" data-action="trend" data-mode="daily">Daily</button>
-          </div>
-          <div class="chart-wrap trend-wrap"><canvas id="trend-chart" style="display:none"></canvas></div>
-          <div class="inline-actions" style="margin-top:14px;">
-            <button type="button" class="btn-ghost" id="refresh-results-btn" data-action="refresh-results">Refresh</button>
-            <button type="button" class="btn-ghost" id="export-results-btn" data-action="export">Export CSV</button>
-          </div>
-          <h3 id="bayesian-heading" style="margin-top:22px;">Bayesian analysis</h3>
-          <details>
-            <summary>How probability best is calculated</summary>
-            <div class="accordion-body hint">Each variant’s true conversion rate is treated as uncertain, and that range narrows as data comes in. Probability best is the chance that variant is genuinely ahead, not just lucky.</div>
-          </details>
-          <div id="bayesian-warning" class="hint" style="display:none; color:var(--warn); font-weight:650;"></div>
-          <div class="table-scroll" tabindex="0" role="region" aria-label="Bayesian analysis (scrolls sideways)">
-            <table id="bayesian-table" style="display:none">
-              <thead><tr><th>Variant</th><th class="num">Visitors</th><th class="num">Conversions</th><th class="num">Est. rate (95% range)</th><th class="num">Probability best</th></tr></thead>
-              <tbody id="bayesian-body"></tbody>
-            </table>
-          </div>
-          <p class="hint table-scroll-hint">Swipe the table sideways for more columns.</p>
-          </div>
-        </div>
-      </div>
+        ${canEditExperiment(exp) ? '</div></details>' : '</div>'}
     </div>
 
     <div data-tab-panel="settings" hidden>
@@ -4537,32 +4562,28 @@ function renderDetail() {
         <label class="check" for="settings-datalayer"><input type="checkbox" id="settings-datalayer"> Count dataLayer events</label>
         <p class="hint" id="settings-datalayer-hint" hidden></p>
         </div>
-        <label for="settings-status">Status</label>
-        <select id="settings-status">
-          ${statusOptions}
-        </select>
-        <p class="hint">Start and pause from here, or use the button on the experiment. Archive is separate, and nothing is archived unless you choose it.</p>
-        <p class="live-timing">${UI.escapeHtml(UI.liveTimingNote(0))}</p>
         ${UI.isDemoTest(exp) ? `<p class="hint">${UI.escapeHtml(UI.demoRuntimeNote())} A demo test cannot be switched to live.</p>` : ''}
         <div class="inline-actions" style="margin-top:16px;">
           <button type="button" data-action="save-settings">Save</button>
-          <button type="button" class="btn-ghost" data-action="export">Export CSV</button>
         </div>
-        <div id="settings-danger">
-          <p class="phone-only-note" role="note" data-desktop-only="Archiving or deleting this experiment"></p>
-          <div class="inline-actions phone-hide">
+        <p id="settings-msg" class="hint"></p>
+      </div>
+      <section class="card danger-zone" id="settings-danger">
+        <p class="phone-only-note" role="note" data-desktop-only="Archiving or deleting this experiment"></p>
+        <div class="phone-hide">
+          <h2>Danger zone</h2>
+          <p class="hint">Archive hides this test and takes it out of the live set. Results stay. Delete is only available after it is archived. Both ask you to confirm.</p>
+          <div class="inline-actions">
             ${exp.status === 'archived' ? '' : '<button type="button" class="btn-danger" data-action="archive-experiment">Archive</button>'}
             ${exp.status === 'archived' ? '<button type="button" class="btn-danger" data-action="delete-experiment">Delete</button>' : ''}
           </div>
         </div>
-        <p id="settings-msg" class="hint"></p>
-      </div>
+      </section>
     </div>
   `;
 
   paintDesktopOnlyNotes(document.getElementById('detail-root'));
   fillClientSelect(document.getElementById('settings-client'), 'None — internal only', exp.client_id || '');
-  document.getElementById('settings-status').value = exp.status;
   const activationSelect = document.getElementById('settings-activation');
   if (activationSelect) activationSelect.addEventListener('change', () => syncActivationInputs('settings'));
   syncActivationInputs('settings');
@@ -4827,8 +4848,6 @@ async function loadOverview() {
     bannerEl.hidden = !banner.show;
     bannerText.textContent = banner.text;
   }
-  const steps = document.getElementById('next-steps');
-  if (steps) steps.hidden = !UI.showNextSteps(currentDetail.status, visitors);
   const line = document.getElementById('overview-event-line');
   if (line) {
     const created = UI.formatCreated(currentDetail.created_at);
@@ -5102,6 +5121,13 @@ document.getElementById('page-detail').addEventListener('click', async (e) => {
   if (action === 'tab') {
     const tab = btn.dataset.tab;
     go(`#experiment/${currentDetail.id}/${tab}`);
+    return;
+  }
+  if (action === 'focus-start') {
+    const start = document.querySelector('#detail-header [data-action="set-status"]');
+    if (start && typeof start.focus === 'function') start.focus();
+    const header = document.getElementById('detail-header');
+    if (header && typeof header.scrollIntoView === 'function') header.scrollIntoView({ block: 'nearest' });
     return;
   }
   if (action === 'use-matching-page') {
@@ -5494,7 +5520,6 @@ async function saveDetailSettings() {
   currentDetail.url_match = detailsResult.data.url_match;
   const hostsField = document.getElementById('settings-hosts');
   const clientId = document.getElementById('settings-client').value || null;
-  const status = document.getElementById('settings-status').value;
   const matchField = document.getElementById('settings-match');
   const matchResult = await callApi(`/api/experiments/${currentDetail.id}/url-match`, {
     method: 'PATCH',
@@ -5558,27 +5583,6 @@ async function saveDetailSettings() {
     });
     if (!clientResult.ok) { msg.className = 'error-msg'; msg.textContent = clientResult.message; return; }
     currentDetail.client_id = clientId;
-  }
-  if (status === 'archived') {
-    // Archive is its own button. Saving hosts must not send an archive.
-  } else if (currentDetail.status !== status) {
-    const statusResult = await commitStatus(currentDetail.id, status);
-    if (statusResult.cancelled) return;
-    const fresh = document.getElementById('settings-msg');
-    if (!statusResult.ok) {
-      if (fresh) {
-        fresh.className = 'error-msg';
-        fresh.textContent = statusResult.message;
-        offerSnippetTest(fresh, snippetUnseenSiteId(statusResult));
-      }
-      return;
-    }
-    if (fresh) {
-      clearSnippetTestSlot(fresh);
-      fresh.className = 'ok-msg';
-      fresh.textContent = `Saved. Status is now ${statusResult.data.status}.`;
-    }
-    return;
   }
   clearSnippetTestSlot(msg);
   msg.className = 'ok-msg';
@@ -5710,7 +5714,7 @@ function fillPlannerNotes(prefix, plan) {
   const meta = document.getElementById(`${prefix}-plan-meta`);
   const warn = document.getElementById(`${prefix}-week-warn`);
   const maths = document.getElementById(`${prefix}-maths`);
-  if (sentence) sentence.textContent = plan && plan.sentence ? plan.sentence : '';
+  if (sentence) sentence.textContent = plan ? (UI.displayPlanSentence ? UI.displayPlanSentence(plan) : (plan.sentence || '')) : '';
   if (meta) {
     const bits = [];
     if (plan && plan.source === 'auto') bits.push('Automatic plan');
@@ -5937,7 +5941,7 @@ function renderPlanPanel(reading, extras) {
       : 'The score stays hidden until each variant reaches the planned visitors and the minimum runtime has passed. Health, progress and the traffic split are above and here.';
     panel.innerHTML = `<div class="card">
       <h2>Still running</h2>
-      <p class="plan-sentence">${UI.escapeHtml(plan && plan.sentence ? plan.sentence : '')}</p>
+      <p class="plan-sentence">${UI.escapeHtml(plan ? UI.displayPlanSentence(plan) : '')}</p>
       ${auto}
       <p class="hint">${hiddenCopy}</p>
       ${renderProgress(reading)}
@@ -8554,27 +8558,12 @@ document.getElementById('logout-all').addEventListener('click', async () => {
   window.location.href = '/login.html';
 });
 
-document.getElementById('first-run').addEventListener('click', (event) => {
-  const link = event.target.closest('a.setup-link');
-  if (!link) return;
-  const href = link.getAttribute('href') || '';
-  if (href === '#create') {
-    event.preventDefault();
-    startNewExperiment();
-    return;
-  }
-  if (href !== '#sites-card') return;
-  event.preventDefault();
-  const card = document.getElementById('sites-card');
-  if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-});
-
 document.getElementById('first-run-copy').addEventListener('click', () => {
   copySnippet('first-run-copied');
 });
 
 document.getElementById('first-run-create').addEventListener('click', () => {
-  if (!agencyCanChange()) return;
+  if (!UI.canCreateExperiment(sessionMe)) return;
   if (accountSites.length > 1 && !chosenSiteId) return;
   startNewExperiment();
 });

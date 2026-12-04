@@ -82,7 +82,12 @@ function assertGuideMatchesEngine(input) {
   plan.SITE_SIZE_EXAMPLES.forEach((band) => {
     const direct = plan.buildPlan(Object.assign({}, input, { weekly_traffic: band.weekly_traffic }));
     assert.strictEqual(direct.ok, true, direct.error);
-    assert.ok(shown.includes(ui.escapeHtml(direct.plan.sentence)), direct.plan.sentence);
+    if (Number(direct.plan.estimated_weeks) > plan.MAX_DURATION_WEEKS) {
+      assert.ok(shown.includes('More than a year'), direct.plan.sentence);
+      assert.ok(!shown.includes(String(direct.plan.estimated_weeks)));
+    } else {
+      assert.ok(shown.includes(ui.escapeHtml(direct.plan.sentence)), direct.plan.sentence);
+    }
     assert.ok(shown.includes(direct.plan.visitors_per_variant.toLocaleString('en-GB')));
     assert.ok(shown.includes(band.weekly_traffic.toLocaleString('en-GB')));
     const fromEngine = plan.siteDurationExamples(input).find((row) => row.id === band.id);
@@ -111,7 +116,9 @@ const threeDirect = plan.buildPlan(Object.assign({}, guideInput, {
   variant_count: 3,
   weekly_traffic: plan.SITE_SIZE_EXAMPLES[0].weekly_traffic,
 }));
-assert.ok(threeGuide.includes(ui.escapeHtml(threeDirect.plan.sentence)));
+assert.ok(
+  threeGuide.includes('More than a year') || threeGuide.includes(ui.escapeHtml(threeDirect.plan.sentence))
+);
 assert.ok(!ui.trafficGuideHtml({ baseline_rate: 0, relative_effect: 0.1 }).includes("You'll need about"));
 
 assert.strictEqual(ui.resultsGated('draft', 0), true);
@@ -128,6 +135,62 @@ assert.strictEqual(ui.overviewBanner('running', 8).show, false);
 assert.strictEqual(ui.showNextSteps('draft', 20), true);
 assert.strictEqual(ui.showNextSteps('running', 0), true);
 assert.strictEqual(ui.showNextSteps('running', 3), false);
+
+const openSteps = ui.experimentNextSteps({
+  status: 'draft',
+  variants: [{ name: 'Control', changes: [], goals: [] }],
+  goals: [],
+}, { verified: false });
+assert.strictEqual(openSteps.visible, true);
+assert.deepStrictEqual(openSteps.steps.map((step) => [step.id, step.done]), [
+  ['variants', false],
+  ['goal', false],
+  ['snippet', false],
+  ['started', false],
+]);
+const doneSteps = ui.experimentNextSteps({
+  status: 'running',
+  started_at: '2026-01-01T00:00:00Z',
+  variants: [
+    { name: 'Control', changes: [] },
+    { name: 'Challenger', changes: [{ type: 'text' }] },
+  ],
+  goals: [{ id: 'cta' }],
+}, { verified: true });
+assert.strictEqual(doneSteps.visible, false);
+assert.ok(doneSteps.steps.every((step) => step.done));
+const stepHtml = ui.nextStepsHtml({
+  status: 'running',
+  variants: [{ name: 'Control' }, { name: 'B', changes: [{ type: 'text' }] }],
+  goals: [],
+}, { verified: false });
+assert.ok(stepHtml.includes('id="next-steps"'));
+assert.ok(stepHtml.includes('Variants added'));
+assert.ok(stepHtml.includes('Goal set'));
+assert.ok(stepHtml.includes('Snippet verified'));
+assert.ok(stepHtml.includes('Started'));
+assert.ok(stepHtml.includes('data-tab="variants"'));
+assert.ok(stepHtml.includes('data-tab="goals"'));
+assert.ok(stepHtml.includes('data-go="#sites"'));
+assert.ok(stepHtml.includes('data-action="focus-start"'));
+assert.ok(stepHtml.includes('class="is-done"'));
+assert.ok(stepHtml.includes('✓'));
+assert.strictEqual(ui.nextStepsHtml({
+  status: 'paused',
+  started_at: '2026-01-01T00:00:00Z',
+  variants: [{ name: 'B', changes: [{}] }],
+  goals: [{ id: 'g' }],
+}, { verified: true }), '');
+const stalePlan = ui.displayPlanSentence({
+  visitors_per_variant: 53211,
+  estimated_weeks: 8187,
+  weekly_traffic: 13,
+  sentence: "You'll need about 53,211 visitors per variant, roughly 8,187 weeks at your current traffic.",
+});
+assert.ok(stalePlan.includes("We'll estimate duration once your site has some traffic."));
+assert.ok(!stalePlan.includes('8,187'));
+assert.ok(!stalePlan.includes('8187'));
+assert.ok(!/\bweeks?\b/.test(stalePlan));
 
 assert.deepStrictEqual(ui.statusAction('draft'), { label: 'Start experiment', next: 'running' });
 assert.deepStrictEqual(ui.statusAction('running'), { label: 'Pause', next: 'paused' });
@@ -856,5 +919,37 @@ assert.ok(createStep.indexOf('<summary>Advanced</summary>') < createStep.indexOf
 assert.ok(dashboard.includes('id="page-create" class="page phone-route"'));
 assert.ok(dashboard.includes('data-desktop-only="Creating an experiment"'));
 assert.ok(dashboard.slice(dashboard.indexOf('id="page-create"'), dashboard.indexOf('id="page-create"') + 280).includes('phone-only-note'));
+
+const siteRowCss = dashboard.slice(dashboard.indexOf('.site-row {'), dashboard.indexOf('.snippet-check'));
+const siteRowPhoneAt = siteRowCss.indexOf('@media (max-width: 720px)');
+assert.ok(siteRowPhoneAt > -1);
+const siteRowBase = siteRowCss.slice(0, siteRowPhoneAt);
+const siteRowPhone = siteRowCss.slice(siteRowPhoneAt);
+assert.ok(siteRowBase.includes('justify-content: space-between'));
+assert.ok(siteRowBase.includes('.site-main { flex: 1 1 0%; min-width: 0; }'));
+assert.ok(!siteRowBase.includes('flex-direction: column'));
+assert.ok(siteRowPhone.includes('flex-direction: column'));
+assert.ok(siteRowPhone.includes('justify-content: flex-start'));
+assert.ok(siteRowPhone.includes('overflow-wrap: anywhere'));
+assert.ok(siteRowPhone.includes('min-width: 0'));
+assert.ok(siteRowPhone.includes('.site-status { display: block;'));
+assert.ok(!siteRowPhone.includes('position:'));
+assert.ok(!/margin:\s*-/.test(siteRowPhone));
+assert.ok(dashboard.includes('class="site-main"'));
+assert.ok(dashboard.includes('class="site-name"'));
+assert.ok(dashboard.includes('class="hint site-domain"'));
+assert.ok(dashboard.includes('class="hint site-status"'));
+const sitesCardFn = dashboard.slice(dashboard.indexOf('function paintSitesCard'), dashboard.indexOf('function showFormWarning'));
+assert.ok(sitesCardFn.includes('>Edit</button>'));
+assert.ok(sitesCardFn.includes('>Remove</button>'));
+assert.ok(sitesCardFn.includes('>Test your snippet</button>'));
+assert.ok(sitesCardFn.includes('class="btn-ghost" data-site-edit-toggle'));
+assert.ok(sitesCardFn.includes('class="btn-danger" data-site-remove'));
+assert.ok(!sitesCardFn.includes('phone-hide" data-site-edit'));
+assert.ok(!sitesCardFn.includes('phone-hide" data-site-remove'));
+const integrationsFn = dashboard.slice(dashboard.indexOf('function paintIntegrations'), dashboard.indexOf('function siteListSignature'));
+assert.ok(integrationsFn.includes('class="site-row"'));
+assert.ok(integrationsFn.includes('class="site-main"'));
+assert.ok(integrationsFn.includes('class="site-name"'));
 
 console.log('admin-ui tests passed');
