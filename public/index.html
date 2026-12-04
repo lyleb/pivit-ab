@@ -701,23 +701,37 @@
   #agency-archived-banner { font-size: 1.05rem; line-height: 1.45; }
 
   /* Phones (about 720px and under) keep the basics. A desktop-only section
-     is one short line, not a field-by-field stack. */
+     is one short notice that names what you can do there. */
   .phone-only-note {
     display: none;
+    align-items: flex-start;
+    gap: 10px;
     margin: 0 0 14px;
-    color: var(--text-muted);
+    padding: 10px 12px;
+    border: 1px solid #3d4f73;
+    border-radius: 10px;
+    background: #1c2436;
+    color: var(--ink);
     font-size: 0.9em;
+    line-height: 1.45;
+  }
+  .phone-only-note .phone-only-icon {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    color: #9eb0d8;
   }
   .page-actions .phone-only-note,
-  .inline-actions .phone-only-note { flex-basis: 100%; margin-bottom: 0; }
+  .inline-actions .phone-only-note { flex-basis: 100%; margin: 8px 0 0; }
   @media (max-width: 720px) {
-    .phone-only-note { display: block; }
+    .phone-only-note { display: flex; }
     .phone-hide { display: none !important; }
     .phone-route > :not(.phone-only-note) { display: none !important; }
     #new-experiment-btn[hidden] + #new-experiment-phone { display: none !important; }
     #first-run { display: none !important; }
     #first-run-phone { display: none; }
-    #first-run:not([hidden]) + #first-run-phone { display: block; }
+    #first-run:not([hidden]) + #first-run-phone { display: flex; }
 
     #exp-list-table .phone-extra { display: none !important; }
     #exp-list-table thead {
@@ -814,7 +828,7 @@
           <button type="button" class="btn-ghost phone-hide" id="viewers-btn" onclick="openClientsModal()">Viewers</button>
           <button type="button" class="btn-ghost" data-snippet-toggle>Copy snippet</button>
           <button type="button" id="new-experiment-btn" onclick="startNewExperiment()">New experiment</button>
-          <p id="new-experiment-phone" class="phone-only-note" role="note">Only available on desktop</p>
+          <p id="new-experiment-phone" class="phone-only-note" role="note" data-desktop-only="Creating an experiment"></p>
         </div>
       </div>
       <div id="home-alerts" class="home-alerts" data-home-main hidden>
@@ -925,7 +939,7 @@
         </ol>
         <p id="first-run-conflict" class="banner" hidden>This domain is already in use. A test runs only where this site's snippet is installed.</p>
       </div>
-      <p id="first-run-phone" class="phone-only-note" role="note">Only available on desktop</p>
+      <p id="first-run-phone" class="phone-only-note" role="note" data-desktop-only="The getting-started checklist"></p>
       <div class="card" id="sites-card" data-home-main>
         <h2>Sites</h2>
         <p class="section-links">
@@ -944,7 +958,7 @@
           <p id="sites-add-warning" class="banner" role="status" hidden></p>
         </form>
       </div>
-      <p class="phone-only-note" role="note">Only available on desktop</p>
+      <p id="home-tools-phone" class="phone-only-note" role="note" data-desktop-only="Snippet traffic" data-desktop-also="Send to GA4" data-desktop-also-for="ga4-admin-card"></p>
       <details class="card snippet-traffic phone-hide" id="host-hits-card" data-home-main>
         <summary>
           <span>Snippet traffic</span>
@@ -972,7 +986,7 @@
     </div>
 
     <div id="page-integrations" class="page phone-route">
-      <p class="phone-only-note" role="note">Only available on desktop</p>
+      <p class="phone-only-note" role="note" data-desktop-only="Setting up integrations"></p>
       <div class="page-head">
         <div>
           <h1 tabindex="-1">Integrations</h1>
@@ -1039,7 +1053,7 @@
             <p id="signals-waiting" class="hint" hidden></p>
             <div id="signals-figures" hidden>
               <p class="signals-total" id="signals-visits"></p>
-              <p class="phone-only-note" role="note">Only available on desktop</p>
+              <p class="phone-only-note" role="note" data-desktop-only="The visits chart|top pages|top sources"></p>
               <div id="signals-chart" class="phone-hide"></div>
               <div class="signals-split phone-hide">
                 <div>
@@ -1064,7 +1078,7 @@
     </div>
 
     <div id="page-create" class="page phone-route">
-      <p class="phone-only-note" role="note">Only available on desktop</p>
+      <p class="phone-only-note" role="note" data-desktop-only="Creating an experiment"></p>
       <div class="page-head">
         <div>
           <h1 tabindex="-1">Create experiment</h1>
@@ -1214,7 +1228,7 @@
     </div>
 
     <div id="page-preview" class="page phone-route">
-      <p class="phone-only-note" role="note">Only available on desktop</p>
+      <p class="phone-only-note" role="note" data-desktop-only="Previewing and managing variants"></p>
       <div class="page-head">
         <div>
           <h1 tabindex="-1">Preview &amp; manage</h1>
@@ -1258,7 +1272,7 @@
     </div>
 
     <div id="page-audit" class="page phone-route">
-      <p class="phone-only-note" role="note">Only available on desktop</p>
+      <p class="phone-only-note" role="note" data-desktop-only="Reading the audit log"></p>
       <div class="page-head">
         <div>
           <h1 tabindex="-1">Audit log</h1>
@@ -1312,7 +1326,7 @@
     </div>
 
     <div id="page-team" class="page phone-route">
-      <p class="phone-only-note" role="note">Only available on desktop</p>
+      <p class="phone-only-note" role="note" data-desktop-only="Managing team members and roles"></p>
       <div class="page-head">
         <div>
           <h1 tabindex="-1">Team</h1>
@@ -1425,7 +1439,7 @@
     </div>
 
     <div id="page-users" class="page phone-route">
-      <p class="phone-only-note" role="note">Only available on desktop</p>
+      <p class="phone-only-note" role="note" data-desktop-only="Managing users across agencies"></p>
       <div class="page-head">
         <div>
           <h1 tabindex="-1">Users</h1>
@@ -2022,6 +2036,7 @@ function applySessionChrome() {
   } else if (bar) {
     bar.hidden = true;
   }
+  paintDesktopOnlyNotes();
 }
 
 async function loadViewAsAccounts() {
@@ -3444,6 +3459,43 @@ function phoneBasics() {
   try { return UI.isPhoneBasics(window.matchMedia(UI.phoneBasicsQuery()).matches); } catch (err) { return false; }
 }
 
+// Fills each desktop-only notice from its label. Several labels in one
+// attribute, or a sibling that is actually shown, become one sentence.
+function desktopOnlyLabelsFor(el) {
+  const labels = (el.getAttribute('data-desktop-only') || '').split('|').map((item) => item.trim()).filter(Boolean);
+  const also = (el.getAttribute('data-desktop-also') || '').trim();
+  const alsoFor = el.getAttribute('data-desktop-also-for');
+  if (also && alsoFor) {
+    const target = document.getElementById(alsoFor);
+    if (target && !target.hidden) labels.push(also);
+  }
+  return labels;
+}
+
+function paintDesktopOnlyNotes(root) {
+  const scope = root && root.querySelectorAll ? root : document;
+  const notes = Array.from(scope.querySelectorAll('.phone-only-note[data-desktop-only]'));
+  if (scope.matches && scope.matches('.phone-only-note[data-desktop-only]')) notes.unshift(scope);
+  const seen = new Map();
+  notes.forEach((el) => {
+    const labels = desktopOnlyLabelsFor(el);
+    const sentence = UI.desktopOnlySentence(labels);
+    const group = el.closest('[data-tab-panel]') || el.closest('.page') || document.body;
+    if (!seen.has(group)) seen.set(group, new Set());
+    const groupSeen = seen.get(group);
+    if (!sentence || groupSeen.has(sentence)) {
+      el.innerHTML = '';
+      el.setAttribute('hidden', '');
+      return;
+    }
+    groupSeen.add(sentence);
+    el.removeAttribute('hidden');
+    el.innerHTML = UI.desktopOnlyNoteInner(labels);
+  });
+}
+
+paintDesktopOnlyNotes();
+
 function startNewExperiment() {
   if (!UI.canCreateExperiment(sessionMe)) {
     go('#home');
@@ -4275,7 +4327,7 @@ function renderDetail() {
     </div>
 
     <div data-tab-panel="variants" hidden>
-      <p class="phone-only-note" role="note">Only available on desktop</p>
+      <p class="phone-only-note" role="note" data-desktop-only="Editing variants"></p>
       <div class="phone-hide">
       <div class="card">
         <label for="detail-page-url">Page URL for preview and edits</label>
@@ -4301,7 +4353,7 @@ function renderDetail() {
     </div>
 
     <div data-tab-panel="goals" hidden>
-      <p class="phone-only-note" role="note">Only available on desktop</p>
+      <p class="phone-only-note" role="note" data-desktop-only="Editing goals"></p>
       <div class="phone-hide">
       <div class="card">
         <p id="goals-intro" class="hint" style="margin-top:0;">Goals are set once for this experiment and apply to every variant, including Control. Renaming a goal does not split its history.</p>
@@ -4326,7 +4378,7 @@ function renderDetail() {
       </div>
       <div id="change-applied-panel"></div>
       <div id="plan-panel"></div>
-      <p class="phone-only-note" role="note">Only available on desktop</p>
+      <p class="phone-only-note" role="note" data-desktop-only="Managing test traffic"></p>
       <div class="card phone-hide" id="test-traffic-card">
         <h2>Test traffic</h2>
         ${UI.isDemoTest(exp) ? `<p class="hint" style="margin-top:0;">This demo test counts test traffic only. The table, the chart and the verdict are that result. Real visitors are ignored and are not bucketed. ${UI.escapeHtml(UI.demoRuntimeNote())}</p>` : `<p class="hint" style="margin-top:0;">Test traffic is left out of the table, the chart, the trend and the CSV. Include test traffic puts it back. Remove hides it until you restore it. Nothing here is deleted.</p>
@@ -4374,7 +4426,7 @@ function renderDetail() {
       </div>
       <div id="results-live" hidden>
         <div class="card">
-          <p class="phone-only-note" role="note">Only available on desktop</p>
+          <p class="phone-only-note" role="note" data-desktop-only="The results table|charts|Bayesian analysis"></p>
           <div class="phone-hide">
           <label for="visitor-type-filter">Visitors <span class="hint">(filters the table and rate chart)</span></label>
           <select id="visitor-type-filter">
@@ -4478,7 +4530,7 @@ function renderDetail() {
         <label for="settings-client">Viewer</label>
         <select id="settings-client"></select>
         <p class="hint">Only this viewer can see the experiment on their results page.</p>
-        <p class="phone-only-note" role="note">Only available on desktop</p>
+        <p class="phone-only-note" role="note" data-desktop-only="Send to GA4|dataLayer events"></p>
         <div class="phone-hide">
         <label class="check" for="settings-ga4"><input type="checkbox" id="settings-ga4"> Send to GA4</label>
         <p class="hint" id="settings-ga4-hint" hidden></p>
@@ -4497,7 +4549,7 @@ function renderDetail() {
           <button type="button" class="btn-ghost" data-action="export">Export CSV</button>
         </div>
         <div id="settings-danger">
-          <p class="phone-only-note" role="note">Only available on desktop</p>
+          <p class="phone-only-note" role="note" data-desktop-only="Archiving or deleting this experiment"></p>
           <div class="inline-actions phone-hide">
             ${exp.status === 'archived' ? '' : '<button type="button" class="btn-danger" data-action="archive-experiment">Archive</button>'}
             ${exp.status === 'archived' ? '<button type="button" class="btn-danger" data-action="delete-experiment">Delete</button>' : ''}
@@ -4508,6 +4560,7 @@ function renderDetail() {
     </div>
   `;
 
+  paintDesktopOnlyNotes(document.getElementById('detail-root'));
   fillClientSelect(document.getElementById('settings-client'), 'None — internal only', exp.client_id || '');
   document.getElementById('settings-status').value = exp.status;
   const activationSelect = document.getElementById('settings-activation');
@@ -8272,9 +8325,10 @@ function renderStatusPage() {
   const archive = !agencyCanChange() || exp.status === 'archived'
     ? ''
     : '<button type="button" class="btn-danger phone-hide" id="status-archive">Archive</button>';
-  const archiveNote = archive ? '<p class="phone-only-note" role="note">Only available on desktop</p>' : '';
+  const archiveNote = archive ? '<p class="phone-only-note" role="note" data-desktop-only="Archiving this experiment"></p>' : '';
   const note = editable ? '' : `<p class="hint">${UI.escapeHtml(UI.VIEW_ONLY_NOTE)}</p>`;
   actions.innerHTML = `${note}${main}${archive}${archiveNote}<button type="button" class="btn-ghost" id="status-open">Open in Settings</button>`;
+  paintDesktopOnlyNotes(actions);
 }
 
 async function runStatusAction(status) {

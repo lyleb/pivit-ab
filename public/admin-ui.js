@@ -605,9 +605,39 @@
   }
 
   // Phones, about 720px and under, keep a short list of jobs. Anything else
-  // is one line, not a second app. `matches` is that media query.
+  // is one notice, not a second app. `matches` is that media query.
   const PHONE_BASICS_QUERY = '(max-width: 720px)';
-  const DESKTOP_ONLY_NOTE = 'Only available on desktop';
+
+  // One sentence for a section phones do not show. Pass the activity
+  // ("Managing team members and roles") or several that sit together
+  // ("The visits chart", "top pages", "top sources"). A pipe also splits
+  // a single string, which is what the data-desktop-only attribute uses.
+  function desktopOnlyLabels(value) {
+    const source = Array.isArray(value) ? value : String(value || '').split('|');
+    return source.map((item) => String(item || '').trim().replace(/\.+$/, '')).filter(Boolean);
+  }
+
+  function joinDesktopLabels(list) {
+    if (list.length <= 1) return list[0] || '';
+    if (list.length === 2) return `${list[0]} and ${list[1]}`;
+    return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
+  }
+
+  function desktopOnlySentence(value) {
+    const list = desktopOnlyLabels(value);
+    if (!list.length) return '';
+    const lead = joinDesktopLabels(list);
+    const verb = list.length === 1 ? 'is' : 'are';
+    return `${lead} ${verb} available on desktop.`;
+  }
+
+  const DESKTOP_ONLY_ICON = '<svg class="phone-only-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.4"></circle><path fill="currentColor" d="M7.2 6.9h1.6V12H7.2zm0-2.9h1.6v1.6H7.2z"></path></svg>';
+
+  function desktopOnlyNoteInner(value) {
+    const sentence = desktopOnlySentence(value);
+    if (!sentence) return '';
+    return `${DESKTOP_ONLY_ICON}<span>${escapeHtml(sentence)}</span>`;
+  }
 
   function phoneBasicsQuery() {
     return PHONE_BASICS_QUERY;
@@ -2059,7 +2089,8 @@
     previewExampleUrl,
     shouldShowSignpost,
     PHONE_BASICS_QUERY,
-    DESKTOP_ONLY_NOTE,
+    desktopOnlySentence,
+    desktopOnlyNoteInner,
     phoneBasicsQuery,
     isPhoneBasics,
     phoneDesktopRoute,

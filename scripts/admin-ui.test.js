@@ -699,7 +699,30 @@ assert.ok(!dashboard.includes('Pivitlab'));
 
 assert.strictEqual(ui.PHONE_BASICS_QUERY, '(max-width: 720px)');
 assert.strictEqual(ui.phoneBasicsQuery(), '(max-width: 720px)');
-assert.strictEqual(ui.DESKTOP_ONLY_NOTE, 'Only available on desktop');
+assert.strictEqual(ui.desktopOnlySentence('Managing team members and roles'), 'Managing team members and roles is available on desktop.');
+assert.strictEqual(ui.desktopOnlySentence('Setting up integrations'), 'Setting up integrations is available on desktop.');
+assert.strictEqual(ui.desktopOnlySentence('The getting-started checklist'), 'The getting-started checklist is available on desktop.');
+assert.strictEqual(ui.desktopOnlySentence('  Editing goals.  '), 'Editing goals is available on desktop.');
+assert.strictEqual(ui.desktopOnlySentence(''), '');
+assert.strictEqual(ui.desktopOnlySentence(['', '  ']), '');
+assert.strictEqual(
+  ui.desktopOnlySentence(['The visits chart', 'top pages', 'top sources']),
+  'The visits chart, top pages and top sources are available on desktop.'
+);
+assert.strictEqual(
+  ui.desktopOnlySentence('Snippet traffic|Send to GA4'),
+  'Snippet traffic and Send to GA4 are available on desktop.'
+);
+assert.strictEqual(
+  ui.desktopOnlySentence(['Send to GA4', 'dataLayer events']),
+  'Send to GA4 and dataLayer events are available on desktop.'
+);
+const teamNote = ui.desktopOnlyNoteInner('Managing team members and roles');
+assert.ok(teamNote.includes('class="phone-only-icon"'));
+assert.ok(teamNote.includes('aria-hidden="true"'));
+assert.ok(teamNote.includes('<span>Managing team members and roles is available on desktop.</span>'));
+assert.ok(ui.desktopOnlyNoteInner('<b>Team</b>').includes('&lt;b&gt;Team&lt;/b&gt; is available on desktop.'));
+assert.strictEqual(ui.desktopOnlyNoteInner(''), '');
 assert.strictEqual(ui.isPhoneBasics(true), true);
 assert.strictEqual(ui.isPhoneBasics(false), false);
 assert.strictEqual(ui.isPhoneBasics(undefined), false);
@@ -743,8 +766,67 @@ assert.ok(dashboard.includes('snippet-traffic phone-hide'));
 assert.ok(dashboard.includes('id="settings-danger"'));
 assert.ok(dashboard.includes('id="signals-chart" class="phone-hide"'));
 assert.ok(dashboard.includes('data-snippet-test'));
-assert.ok(dashboard.includes('Only available on desktop'));
+assert.ok(!dashboard.includes('Only available on desktop'));
 assert.ok(!dashboard.includes('Only available on Desktop'));
+assert.ok(dashboard.includes('function paintDesktopOnlyNotes'));
+assert.ok(dashboard.includes('UI.desktopOnlyNoteInner'));
+assert.ok(dashboard.includes('function desktopOnlyLabelsFor'));
+assert.ok(dashboard.includes('.phone-only-note .phone-only-icon'));
+assert.ok(dashboard.includes('background: #1c2436'));
+const desktopNoteRule = dashboard.slice(dashboard.indexOf('.phone-only-note {'), dashboard.indexOf('.phone-only-note .phone-only-icon'));
+assert.ok(desktopNoteRule.includes('display: none'));
+assert.ok(dashboard.includes('.phone-only-note { display: flex; }'));
+const desktopLabels = [...dashboard.matchAll(/data-desktop-only="([^"]+)"/g)].map((match) => match[1]);
+assert.ok(desktopLabels.length >= 16, `expected a label on every notice, got ${desktopLabels.length}`);
+desktopLabels.forEach((label) => {
+  const sentence = ui.desktopOnlySentence(label);
+  assert.ok(/ (is|are) available on desktop\.$/.test(sentence), sentence);
+});
+[
+  'Creating an experiment',
+  'The getting-started checklist',
+  'Snippet traffic',
+  'Setting up integrations',
+  'The visits chart|top pages|top sources',
+  'Previewing and managing variants',
+  'Reading the audit log',
+  'Managing team members and roles',
+  'Managing users across agencies',
+  'Editing variants',
+  'Editing goals',
+  'Managing test traffic',
+  'The results table|charts|Bayesian analysis',
+  'Send to GA4|dataLayer events',
+  'Archiving or deleting this experiment',
+  'Archiving this experiment',
+].forEach((label) => {
+  assert.ok(desktopLabels.includes(label), label);
+});
+assert.ok(dashboard.includes('data-desktop-also="Send to GA4"'));
+assert.ok(dashboard.includes('data-desktop-also-for="ga4-admin-card"'));
+function labelsIn(slice) {
+  return [...slice.matchAll(/data-desktop-only="([^"]+)"/g)].map((match) => match[1]);
+}
+function assertUniqueLabels(slice, name) {
+  const found = labelsIn(slice);
+  assert.strictEqual(new Set(found).size, found.length, `${name} repeats a notice`);
+}
+const homeSlice = dashboard.slice(dashboard.indexOf('id="page-home"'), dashboard.indexOf('id="page-integrations"'));
+assertUniqueLabels(homeSlice, 'home');
+assert.deepStrictEqual(labelsIn(homeSlice), [
+  'Creating an experiment',
+  'The getting-started checklist',
+  'Snippet traffic',
+]);
+['page-integrations', 'page-signals', 'page-create', 'page-preview', 'page-audit', 'page-team', 'page-users'].forEach((id) => {
+  const open = dashboard.indexOf(`id="${id}"`);
+  const next = dashboard.indexOf('id="page-', open + 10);
+  assertUniqueLabels(dashboard.slice(open, next), id);
+});
+const detailFn = dashboard.slice(dashboard.indexOf('function renderDetail'), dashboard.indexOf('function detailPreviewPage'));
+assertUniqueLabels(detailFn, 'experiment');
+const detailPanels = [...detailFn.matchAll(/data-tab-panel="([^"]+)"[\s\S]*?(?=<div data-tab-panel=|`;)/g)];
+detailPanels.forEach((panel) => assertUniqueLabels(panel[0], panel[1]));
 const routeFn = dashboard.slice(dashboard.indexOf('async function applyRoute'), dashboard.indexOf('function agencyCanChange'));
 assert.ok(routeFn.indexOf('collaboratorBlocked') > -1);
 assert.ok(routeFn.indexOf('collaboratorBlocked') < routeFn.indexOf("hash === '#create'"));
@@ -772,7 +854,7 @@ assert.ok(createStep.indexOf('<summary>Advanced</summary>') < createStep.indexOf
   assert.ok(createStep.includes(`id="${id}"`), id);
 });
 assert.ok(dashboard.includes('id="page-create" class="page phone-route"'));
-assert.ok(dashboard.includes('Only available on desktop'));
-assert.ok(dashboard.slice(dashboard.indexOf('id="page-create"'), dashboard.indexOf('id="page-create"') + 220).includes('phone-only-note'));
+assert.ok(dashboard.includes('data-desktop-only="Creating an experiment"'));
+assert.ok(dashboard.slice(dashboard.indexOf('id="page-create"'), dashboard.indexOf('id="page-create"') + 280).includes('phone-only-note'));
 
 console.log('admin-ui tests passed');
