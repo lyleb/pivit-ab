@@ -25,9 +25,11 @@ const DEFAULT_RELATIVE = 0.1;
 const DEFAULT_MIN_RUNTIME_DAYS = 14;
 const MIN_RUNTIME_DAYS = 7;
 const MIN_BASELINE_VISITORS = 100;
-// Longer than a year is not a useful duration. The visitor count stays;
-// the sentence says there is not enough traffic to turn it into weeks.
+// Longer than a year is not a useful duration. The visitor count stays.
+// The week count is left out, including absurd figures such as 8,187 weeks,
+// until there is enough traffic to turn the sample into a duration.
 const MAX_DURATION_WEEKS = 52;
+const DURATION_WAITING = "We'll estimate duration once your site has some traffic.";
 const DEFAULT_BASELINE_LABEL = 'Assumed baseline conversion rate: 3%, because there is not enough past data yet. You can change it under Advanced. This is how many visitors convert today. It is separate from the relative change you are trying to detect (Medium is about 10%).';
 
 const EFFECT_CHOICES = [
@@ -122,7 +124,7 @@ function planSentence({ visitorsPerVariant, estimatedWeeks }) {
   const weeks = Number(estimatedWeeks);
   const usable = Number.isFinite(weeks) && weeks >= 1 && weeks <= MAX_DURATION_WEEKS;
   if (!usable) {
-    return `You'll need about ${visitors} visitors per variant. Not enough traffic to estimate how long that takes.`;
+    return `You'll need about ${visitors} visitors per variant. ${DURATION_WAITING}`;
   }
   const weekWord = weeks === 1 ? 'week' : 'weeks';
   return `You'll need about ${visitors} visitors per variant, roughly ${weeks} ${weekWord} at your current traffic.`;
@@ -334,6 +336,7 @@ return {
   normalQuantile,
   sampleSizePerVariant,
   comparisonsFor,
+  DURATION_WAITING,
   planSentence,
   buildPlan,
   siteDurationExamples,
