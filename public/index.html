@@ -185,6 +185,8 @@
   .site-row:last-child { border-bottom: none; }
   .site-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
   .site-actions button { margin: 0; }
+  .snippet-check { margin: 8px 0 0; padding-left: 1.15em; }
+  .snippet-check li { margin: 0.35em 0; }
   .site-confirm {
     margin-top: 10px; padding: 12px; border: 1px solid var(--border);
     border-radius: 8px; background: var(--card-2);
@@ -731,7 +733,10 @@
           <button type="button" class="btn-ghost" id="view-as-stop" hidden>Stop viewing</button>
         </span>
       </div>
-      <div id="unverified-banner" class="banner" hidden>We have not seen the snippet on your site yet. You can build a test, and you can start it once the check ticks.</div>
+      <div id="unverified-banner" class="banner" hidden>
+        <span id="unverified-banner-text">We have not seen the snippet on your site yet. You can build a test, and you can start it once the check ticks.</span>
+        <button type="button" class="btn-ghost" id="unverified-snippet-test">Test your snippet</button>
+      </div>
       <div id="member-view-only" class="banner" hidden>You have view-only access. Ask an Owner to make changes.</div>
       <p id="no-site-access" class="hint" hidden>You don't have a site yet. Ask the owner to give you access.</p>
       <div class="page-head" id="home-experiments-head" data-home-main>
@@ -1572,6 +1577,37 @@
     <pre id="snippet-code"></pre>
     <button type="button" class="btn-ghost" onclick="copySnippet('snippet-copied')">Copy</button>
     <span id="snippet-copied" class="hint"></span>
+    <p class="hint" id="setup-gtm-note">If you use Google Tag Manager, paste the snippet as a Custom HTML tag and publish the container.</p>
+  </div>
+</div>
+
+<div id="snippet-test-modal" class="modal-backdrop">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="snippet-test-title">
+    <div class="modal-head">
+      <h2 id="snippet-test-title">Test your snippet</h2>
+      <button type="button" class="modal-close" id="snippet-test-close" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <p id="snippet-test-site" class="hint" style="margin-top:0;"></p>
+      <p id="snippet-test-status" role="status">Checking…</p>
+      <div id="snippet-test-guide" hidden>
+        <ol class="snippet-check">
+          <li>The snippet is in the site's &lt;head&gt; on every page.</li>
+          <li>If you use Google Tag Manager, paste it as a Custom HTML tag, publish the container, and recopy the snippet from pivitlab.</li>
+          <li>Accept cookies on your site if there's a banner, then reload.</li>
+          <li>Clear site and CDN caching (for example LiteSpeed or Cloudflare) and try an incognito window.</li>
+          <li>The site's domain in pivitlab matches the address you're visiting.</li>
+          <li>The site key in the tag matches the one shown here.</li>
+        </ol>
+        <p id="snippet-test-key" class="mono" hidden></p>
+      </div>
+      <p id="snippet-test-error" class="error-msg" hidden></p>
+    </div>
+    <div class="modal-foot">
+      <a id="snippet-test-open" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer" hidden>Open my site</a>
+      <button type="button" class="btn-ghost" id="snippet-test-again">Check again</button>
+      <button type="button" class="btn-ghost" id="snippet-test-done">Close</button>
+    </div>
   </div>
 </div>
 
@@ -2871,10 +2907,13 @@ function paintSitesCard(sites) {
           <button type="button" class="btn-ghost" data-signals-open="${UI.escapeHtml(site.id)}">Visits</button>
           <p class="error-msg" data-signals-error></p>
         </div>`;
-    const actions = readOnly ? '' : `
-      <div class="site-actions">
+    const editActions = readOnly ? '' : `
         <button type="button" class="btn-ghost" data-site-edit-toggle="${UI.escapeHtml(site.id)}">Edit</button>
-        <button type="button" class="btn-danger" data-site-remove="${UI.escapeHtml(site.id)}">Remove</button>
+        <button type="button" class="btn-danger" data-site-remove="${UI.escapeHtml(site.id)}">Remove</button>`;
+    const actions = `
+      <div class="site-actions">
+        <button type="button" class="btn-ghost" data-snippet-test="${UI.escapeHtml(site.id)}">Test your snippet</button>
+        ${editActions}
       </div>`;
     const form = readOnly ? '' : `
       <form class="site-edit" data-site-edit="${UI.escapeHtml(site.id)}" hidden>
@@ -3066,7 +3105,12 @@ async function refreshFirstRun() {
   const site = result.data.site;
   if (unverified) {
     const line = UI.installCheckLine(site, domainLabel(site));
-    unverified.textContent = line.banner || 'We have not seen the snippet on your site yet. You can build a test, and you can start it once the check ticks.';
+    const text = document.getElementById('unverified-banner-text');
+    if (text) {
+      text.textContent = line.banner || 'We have not seen the snippet on your site yet. You can build a test, and you can start it once the check ticks.';
+    }
+    const testBtn = document.getElementById('unverified-snippet-test');
+    if (testBtn) testBtn.dataset.siteId = site && site.id ? site.id : '';
     unverified.hidden = show || !site || site.verified;
   }
   if (!show) {
@@ -3290,9 +3334,10 @@ function syncModalScrollLock() {
   const usersOpen = document.getElementById('users-confirm').classList.contains('active');
   const teamOpen = document.getElementById('team-confirm').classList.contains('active');
   const agencyOpen = document.getElementById('agency-confirm').classList.contains('active');
+  const snippetTestOpen = document.getElementById('snippet-test-modal').classList.contains('active');
   const pop = document.getElementById('snippet-popover');
   const snippetSheet = pop.classList.contains('open') && pop.classList.contains('is-sheet');
-  document.body.classList.toggle('modal-open', clientsOpen || testOpen || revealOpen || usersOpen || teamOpen || agencyOpen || snippetSheet);
+  document.body.classList.toggle('modal-open', clientsOpen || testOpen || revealOpen || usersOpen || teamOpen || agencyOpen || snippetTestOpen || snippetSheet);
 }
 
 function openClientsModal() {
@@ -3360,6 +3405,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   const pop = document.getElementById('snippet-popover');
   if (pop.classList.contains('open')) { closeSnippetPopover(); return; }
+  if (document.getElementById('snippet-test-modal').classList.contains('active')) { closeSnippetTest(); return; }
   if (document.getElementById('reveal-modal').classList.contains('active')) { closeRevealModal(); return; }
   if (document.getElementById('test-traffic-modal').classList.contains('active')) { closeTestTrafficModal(); return; }
   if (document.getElementById('users-confirm').classList.contains('active')) { closeUsersConfirm(); return; }
@@ -4408,7 +4454,33 @@ function showDetailTab(tab) {
   refreshDetailPreviewWarning();
 }
 
-function detailError(message, test) {
+function snippetUnseenSiteId(result) {
+  const data = result && result.data;
+  if (!data || data.code !== 'snippet_unseen' || !data.site_id) return '';
+  return String(data.site_id);
+}
+
+function clearSnippetTestSlot(el) {
+  const next = el && el.nextElementSibling;
+  if (next && next.hasAttribute('data-snippet-test-slot')) next.remove();
+}
+
+function offerSnippetTest(el, siteId) {
+  clearSnippetTestSlot(el);
+  if (!el || !siteId) return;
+  const slot = document.createElement('p');
+  slot.setAttribute('data-snippet-test-slot', siteId);
+  slot.style.marginTop = '8px';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn-ghost';
+  button.textContent = 'Test your snippet';
+  button.addEventListener('click', () => openSnippetTest(siteId, button));
+  slot.appendChild(button);
+  el.insertAdjacentElement('afterend', slot);
+}
+
+function detailError(message, test, siteId) {
   const el = document.getElementById('detail-error');
   const url = test && typeof test.url === 'string' ? test.url : '';
   const linkText = test && test.link_label ? test.link_label : 'Open the test in pivitlab';
@@ -4418,7 +4490,10 @@ function detailError(message, test) {
   }
   while (el.firstChild) el.removeChild(el.firstChild);
   el.hidden = !message;
-  if (!message) return;
+  if (!message) {
+    clearSnippetTestSlot(el);
+    return;
+  }
   el.appendChild(document.createTextNode(message));
   if (/^https?:\/\//i.test(url)) {
     el.appendChild(document.createTextNode(' '));
@@ -4427,6 +4502,7 @@ function detailError(message, test) {
     link.textContent = linkText;
     el.appendChild(link);
   }
+  offerSnippetTest(el, siteId || '');
 }
 
 function reportArchived(result) {
@@ -4796,7 +4872,7 @@ async function setExperimentStatus(status) {
   if (!currentDetail) return false;
   const result = await commitStatus(currentDetail.id, status);
   if (result.cancelled) return false;
-  if (!result.ok) { detailError(result.message); return false; }
+  if (!result.ok) { detailError(result.message, null, snippetUnseenSiteId(result)); return false; }
   detailError('');
   return true;
 }
@@ -5274,15 +5350,21 @@ async function saveDetailSettings() {
     if (statusResult.cancelled) return;
     const fresh = document.getElementById('settings-msg');
     if (!statusResult.ok) {
-      if (fresh) { fresh.className = 'error-msg'; fresh.textContent = statusResult.message; }
+      if (fresh) {
+        fresh.className = 'error-msg';
+        fresh.textContent = statusResult.message;
+        offerSnippetTest(fresh, snippetUnseenSiteId(statusResult));
+      }
       return;
     }
     if (fresh) {
+      clearSnippetTestSlot(fresh);
       fresh.className = 'ok-msg';
       fresh.textContent = `Saved. Status is now ${statusResult.data.status}.`;
     }
     return;
   }
+  clearSnippetTestSlot(msg);
   msg.className = 'ok-msg';
   msg.textContent = 'Saved.';
   await reloadDetail();
@@ -7974,6 +8056,8 @@ async function runStatusAction(status) {
   el.textContent = result.ok
     ? `Status is now ${result.data.status}.`
     : `Error: ${result.message}`;
+  if (result.ok) clearSnippetTestSlot(el);
+  else offerSnippetTest(el, snippetUnseenSiteId(result));
   renderStatusPage();
 }
 
@@ -8504,7 +8588,141 @@ function paintSignalsReport(data, canChange) {
   if (sources) sources.innerHTML = UI.signalsTableHtml(report.sources, 'source');
 }
 
+let snippetTestToken = 0;
+let snippetTestSiteId = '';
+let snippetTestReturn = null;
+
+function canClearSnippet(siteId) {
+  if (agencyCanChange()) return true;
+  return UI.canEditSite(sessionMe, siteId);
+}
+
+function paintSnippetTest(site, checking) {
+  const view = UI.snippetTestView(site);
+  const siteEl = document.getElementById('snippet-test-site');
+  const statusEl = document.getElementById('snippet-test-status');
+  const guide = document.getElementById('snippet-test-guide');
+  const keyEl = document.getElementById('snippet-test-key');
+  const open = document.getElementById('snippet-test-open');
+  if (siteEl) siteEl.textContent = view.label;
+  if (statusEl) {
+    statusEl.textContent = checking ? 'Checking…' : view.text;
+    statusEl.className = !checking && view.verified ? 'ok-msg' : 'hint';
+  }
+  if (guide) guide.hidden = checking || view.verified;
+  if (keyEl) {
+    keyEl.hidden = checking || view.verified || !view.key;
+    keyEl.textContent = view.key ? `Site key: ${view.key}` : '';
+  }
+  if (open) {
+    if (!checking && view.url) {
+      open.hidden = false;
+      open.href = view.url;
+    } else {
+      open.hidden = true;
+      open.removeAttribute('href');
+    }
+  }
+}
+
+function applySnippetCheckSite(site) {
+  if (!site || !site.id) return;
+  accountSites = accountSites.map((row) => (
+    String(row.id) === String(site.id) ? Object.assign({}, row, site) : row
+  ));
+  paintSitesCard(accountSites);
+  const chosen = chosenSiteRecord();
+  if (!chosen || String(chosen.id) !== String(site.id)) return;
+  const line = UI.installCheckLine(chosen, domainLabel(chosen));
+  const checkText = document.getElementById('step-check-text');
+  if (checkText) {
+    checkText.textContent = line.text;
+    checkText.className = line.problem ? 'error-msg' : 'hint';
+  }
+  const unverified = document.getElementById('unverified-banner');
+  const card = document.getElementById('first-run');
+  if (!unverified) return;
+  const text = document.getElementById('unverified-banner-text');
+  if (text) {
+    text.textContent = line.banner || 'We have not seen the snippet on your site yet. You can build a test, and you can start it once the check ticks.';
+  }
+  const show = card && !card.hidden;
+  unverified.hidden = show || chosen.verified;
+}
+
+async function loadSnippetCheck(siteId, clear) {
+  const token = ++snippetTestToken;
+  const known = siteById(siteId);
+  paintSnippetTest(known, true);
+  const again = document.getElementById('snippet-test-again');
+  const errorEl = document.getElementById('snippet-test-error');
+  if (again) again.disabled = true;
+  if (errorEl) { errorEl.hidden = true; errorEl.textContent = ''; }
+  const path = `/api/sites/${encodeURIComponent(siteId)}/snippet-check`;
+  const result = clear
+    ? await callApi(path, { method: 'POST', headers: authHeaders() })
+    : await callApi(path);
+  if (again) again.disabled = false;
+  if (token !== snippetTestToken) return;
+  if (!result.ok) {
+    paintSnippetTest(known, false);
+    if (errorEl) {
+      errorEl.hidden = false;
+      errorEl.textContent = result.message || 'Could not check the snippet.';
+    }
+    return;
+  }
+  const site = result.data && result.data.site;
+  if (site) applySnippetCheckSite(site);
+  paintSnippetTest(site || known, false);
+}
+
+function openSnippetTest(siteId, trigger) {
+  if (!siteId) return;
+  snippetTestSiteId = String(siteId);
+  snippetTestReturn = trigger || document.activeElement;
+  document.getElementById('snippet-test-modal').classList.add('active');
+  syncModalScrollLock();
+  const closeBtn = document.getElementById('snippet-test-close');
+  if (closeBtn) closeBtn.focus();
+  loadSnippetCheck(snippetTestSiteId, canClearSnippet(snippetTestSiteId));
+}
+
+function closeSnippetTest() {
+  snippetTestToken += 1;
+  const modal = document.getElementById('snippet-test-modal');
+  if (modal) modal.classList.remove('active');
+  syncModalScrollLock();
+  const back = snippetTestReturn;
+  snippetTestReturn = null;
+  if (back && typeof back.focus === 'function') {
+    try { back.focus(); } catch (e) {}
+  }
+}
+
+function recheckSnippetTest() {
+  if (!snippetTestSiteId) return;
+  loadSnippetCheck(snippetTestSiteId, false);
+}
+
+document.getElementById('snippet-test-modal').addEventListener('click', (event) => {
+  if (event.target.id === 'snippet-test-modal') closeSnippetTest();
+});
+document.getElementById('snippet-test-close').addEventListener('click', closeSnippetTest);
+document.getElementById('snippet-test-done').addEventListener('click', closeSnippetTest);
+document.getElementById('snippet-test-again').addEventListener('click', recheckSnippetTest);
+document.getElementById('unverified-snippet-test').addEventListener('click', () => {
+  const button = document.getElementById('unverified-snippet-test');
+  if (button && button.dataset.siteId) openSnippetTest(button.dataset.siteId, button);
+});
+
 document.getElementById('sites-list').addEventListener('click', async (event) => {
+  const testSnippet = event.target.closest('[data-snippet-test]');
+  if (testSnippet) {
+    event.preventDefault();
+    openSnippetTest(testSnippet.getAttribute('data-snippet-test'), testSnippet);
+    return;
+  }
   const openSignals = event.target.closest('[data-signals-open]');
   if (openSignals) {
     event.preventDefault();

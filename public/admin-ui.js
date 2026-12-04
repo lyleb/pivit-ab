@@ -481,8 +481,53 @@
   function snippetTag(origin, siteKey) {
     const closeTag = '</' + 'script>';
     const key = typeof siteKey === 'string' ? siteKey.trim() : '';
-    const siteAttr = /^site_[a-f0-9]{16,80}$/i.test(key) ? ` data-site="${key}"` : '';
-    return `<script src="${origin}/snippet/ab.js" data-api="${origin}"${siteAttr}>${closeTag}`;
+    const keyed = /^site_[a-f0-9]{16,80}$/i.test(key);
+    const src = keyed
+      ? `${origin}/snippet/ab.js?site=${encodeURIComponent(key)}`
+      : `${origin}/snippet/ab.js`;
+    const siteAttr = keyed ? ` data-site="${key}"` : '';
+    return `<script src="${src}" data-api="${origin}"${siteAttr}>${closeTag}`;
+  }
+
+  // One line, next to the copied snippet. The failure guide lives in the check.
+  const GTM_SETUP_LINE = 'If you use Google Tag Manager, paste the snippet as a Custom HTML tag and publish the container.';
+
+  function formatSeen(iso) {
+    if (!iso) return '';
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return '';
+    return new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Europe/London',
+    }).format(date);
+  }
+
+  function snippetSiteHost(site) {
+    const host = site && site.domains && site.domains[0];
+    return typeof host === 'string' ? host : '';
+  }
+
+  function snippetTestView(site) {
+    const host = snippetSiteHost(site);
+    const label = host || (site && site.name) || '';
+    const rawKey = site && typeof site.public_key === 'string' ? site.public_key.trim() : '';
+    const key = /^site_[a-f0-9]{16,80}$/i.test(rawKey) ? rawKey : '';
+    const url = /^[a-z0-9.-]+$/i.test(host) ? `https://${host}` : '';
+    if (site && site.verified) {
+      const when = formatSeen(site.verified_at);
+      return {
+        verified: true,
+        text: when ? `Verified. Last seen ${when}.` : 'Verified.',
+        label,
+        key,
+        url,
+      };
+    }
+    return { verified: false, text: 'Not seen yet.', label, key, url };
   }
 
   const INSTALL_WAITING = 'Waiting for a page on your site to load the snippet.';
@@ -604,6 +649,7 @@
     site_edited: 'Edited a site',
     site_removed: 'Removed a site',
     site_verified: 'Verified a site',
+    snippet_recheck: 'Re-checked the snippet',
     domain_conflict: 'Flagged a domain clash',
     invite_created: 'Created an invite',
     invite_revoked: 'Revoked an invite',
@@ -1917,6 +1963,9 @@
     formatCreated,
     displayOrigin,
     snippetTag,
+    GTM_SETUP_LINE,
+    formatSeen,
+    snippetTestView,
     DOMAIN_IN_USE_WARNING,
     siteChoiceState,
     installCheckLine,

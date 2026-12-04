@@ -2,12 +2,15 @@
  * pivitlab snippet — v0.10
  *
  * Usage on client site:
- *   <script src="https://your-api.example.com/snippet/ab.js"
+ *   <script src="https://your-api.example.com/snippet/ab.js?site=site_…"
  *           data-api="https://your-api.example.com"
  *           data-site="site_…"></script>
  *
- * data-site is the public site key. Tags that omit it (including ones that
- * still point at pivit.click) keep working for the original account only.
+ * data-site is the public site key and wins when it is valid. If a tag
+ * manager keeps only src, the key is read from ?site= on that address.
+ * ?api= is used only when data-api is missing. Tags that omit the key
+ * (including ones that still point at pivit.click) keep working for the
+ * original account only.
  *
  * Fetches active experiments for the current page, assigns the visitor
  * to a variant per experiment (sticky via localStorage), applies DOM
@@ -323,6 +326,7 @@
   api.eventBody = eventBody;
   api.withQaQuery = withQaQuery;
   api.withSite = withSite;
+  api.tagInstall = tagInstall;
   api.ELEMENT_WAIT_MS = ELEMENT_WAIT_MS;
   api.elementSelectorOf = elementSelectorOf;
   api.activationOf = activationOf;
@@ -451,26 +455,12 @@
   // the page's HTML — fall back to finding it by its own src if needed.
   const scriptTag = document.currentScript || document.querySelector('script[src*="/snippet/ab.js"]');
 
-  // API_BASE prefers an explicit data-api attribute, but falls back to the
-  // script's own origin if that's missing — the snippet and the API are always
-  // served from the same host, so this works even if data-api got dropped
-  // somewhere (an easy mistake when copy-pasting into a tag manager, since
-  // it's a separate attribute from src and simple to miss).
-  let API_BASE = '';
-  if (scriptTag) {
-    const explicitApiBase = scriptTag.getAttribute('data-api');
-    if (explicitApiBase) {
-      API_BASE = explicitApiBase;
-    } else if (scriptTag.src) {
-      try {
-        API_BASE = new URL(scriptTag.src, document.baseURI).origin;
-      } catch (e) {
-        API_BASE = '';
-      }
-    }
-  }
-  const rawSite = scriptTag && scriptTag.getAttribute('data-site');
-  const SITE_KEY = withSite('http://s', rawSite) === 'http://s' ? '' : String(rawSite).trim();
+  // data-site and data-api win. A tag manager that copies only src still
+  // carries ?site= (and, if present, ?api=). With neither, the API is this
+  // script's own origin, and a missing key stays the legacy account.
+  const installed = tagInstall(scriptTag);
+  const API_BASE = installed.apiBase;
+  const SITE_KEY = installed.siteKey;
   const VISITOR_KEY = '_ab_visitor_id';
   let qaOn = false;
   const ga4Sent = Object.create(null);
@@ -2875,9 +2865,64 @@
     return body;
   }
 
+  function validSiteKey(value) {
+    const key = typeof value === 'string' ? value.trim() : '';
+    return /^site_[a-f0-9]{16,80}$/i.test(key) ? key : '';
+  }
+
+  function scriptSrcUrl(scriptTag) {
+    const src = scriptTag && scriptTag.src;
+    if (!src) return null;
+    try {
+      const base = (typeof document !== 'undefined' && document.baseURI) || 'https://pivitlab.invalid';
+      return new URL(src, base);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // An api query value has to be an http(s) origin. Anything else is ignored
+  // and the script's own origin is used instead.
+  function apiOrigin(value) {
+    if (typeof value !== 'string') return '';
+    const text = value.trim();
+    if (!text) return '';
+    let url;
+    try { url = new URL(text); } catch (e) { return ''; }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
+    if (url.username || url.password) return '';
+    if (url.search || url.hash) return '';
+    if (url.pathname !== '/' && url.pathname !== '') return '';
+    return url.origin;
+  }
+
+  // data-site wins when it is a real key. A missing or invalid data-site
+  // falls through to ?site= on the script address. data-api wins over ?api=.
+  // No key at all is the legacy tag: siteKey stays empty.
+  function tagInstall(scriptTag) {
+    const url = scriptSrcUrl(scriptTag);
+    const attrSite = scriptTag && typeof scriptTag.getAttribute === 'function'
+      ? validSiteKey(scriptTag.getAttribute('data-site'))
+      : '';
+    const querySite = url ? validSiteKey(url.searchParams.get('site')) : '';
+    const siteKey = attrSite || querySite;
+    let apiBase = '';
+    const attrApi = scriptTag && typeof scriptTag.getAttribute === 'function'
+      ? scriptTag.getAttribute('data-api')
+      : '';
+    if (attrApi) {
+      apiBase = attrApi;
+    } else {
+      const queryApi = url ? apiOrigin(url.searchParams.get('api')) : '';
+      if (queryApi) apiBase = queryApi;
+      else if (url) apiBase = url.origin;
+    }
+    return { siteKey: siteKey, apiBase: apiBase };
+  }
+
   function withSite(url, siteKey) {
-    const key = typeof siteKey === 'string' ? siteKey.trim() : '';
-    if (!/^site_[a-f0-9]{16,80}$/i.test(key)) return url;
+    const key = validSiteKey(siteKey);
+    if (!key) return url;
     return url + (String(url).indexOf('?') === -1 ? '?' : '&') + 'site=' + encodeURIComponent(key);
   }
 

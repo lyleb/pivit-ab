@@ -17,7 +17,7 @@ assert.strictEqual(
 );
 assert.strictEqual(
   ui.snippetTag(origin, key),
-  `<script src="https://pivitlab.com/snippet/ab.js" data-api="https://pivitlab.com" data-site="${key}"></script>`
+  `<script src="https://pivitlab.com/snippet/ab.js?site=${key}" data-api="https://pivitlab.com" data-site="${key}"></script>`
 );
 assert.strictEqual(
   ui.snippetTag(origin, 'not-a-key'),
@@ -34,6 +34,47 @@ assert.strictEqual(
 );
 assert.strictEqual(snippet.withSite('https://pivitlab.com/api/experiments', ''), 'https://pivitlab.com/api/experiments');
 assert.strictEqual(snippet.withSite('https://pivitlab.com/api/experiments', 'site_short'), 'https://pivitlab.com/api/experiments');
+
+function scriptTag(attrs) {
+  return {
+    src: attrs.src || '',
+    getAttribute(name) {
+      return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null;
+    },
+  };
+}
+
+const other = 'site_' + 'cd'.repeat(16);
+assert.deepStrictEqual(snippet.tagInstall(scriptTag({
+  src: 'https://pivitlab.com/snippet/ab.js',
+  'data-site': key,
+  'data-api': 'https://pivitlab.com',
+})), { siteKey: key, apiBase: 'https://pivitlab.com' });
+assert.deepStrictEqual(snippet.tagInstall(scriptTag({
+  src: `https://pivitlab.com/snippet/ab.js?site=${key}`,
+})), { siteKey: key, apiBase: 'https://pivitlab.com' });
+assert.strictEqual(snippet.tagInstall(scriptTag({
+  src: `https://pivitlab.com/snippet/ab.js?site=${other}`,
+  'data-site': key,
+})).siteKey, key);
+assert.deepStrictEqual(snippet.tagInstall(scriptTag({
+  src: `https://pivitlab.com/snippet/ab.js?site=${key}&api=https://api.pivitlab.com`,
+  'data-site': 'not-a-key',
+})), { siteKey: key, apiBase: 'https://api.pivitlab.com' });
+assert.strictEqual(snippet.tagInstall(scriptTag({
+  src: 'https://pivitlab.com/snippet/ab.js?api=https://evil.example',
+  'data-api': 'https://pivitlab.com',
+})).apiBase, 'https://pivitlab.com');
+assert.deepStrictEqual(snippet.tagInstall(scriptTag({
+  src: 'https://pivit.click/snippet/ab.js',
+})), { siteKey: '', apiBase: 'https://pivit.click' });
+assert.strictEqual(snippet.tagInstall(scriptTag({
+  src: 'https://pivitlab.com/snippet/ab.js?api=javascript:alert(1)',
+})).apiBase, 'https://pivitlab.com');
+assert.strictEqual(snippet.tagInstall(scriptTag({
+  src: 'https://pivitlab.com/snippet/ab.js?site=site_short',
+})).siteKey, '');
+assert.deepStrictEqual(snippet.tagInstall(null), { siteKey: '', apiBase: '' });
 assert.strictEqual(
   snippet.withQaQuery(snippet.withSite('https://pivitlab.com/api/experiments?url=1', key), true),
   `https://pivitlab.com/api/experiments?url=1&site=${key}&pivit_qa=1`
@@ -126,5 +167,53 @@ const seen = ui.installCheckLine({
 assert.strictEqual(seen.text, 'We can see pivitlab on example.co.uk.');
 assert.strictEqual(seen.problem, false);
 assert.strictEqual(seen.banner, '');
+
+const { startSnippetError } = require('../src/site-verify');
+const blocked = startSnippetError({
+  message: 'We saw a visit from example.co.uk, but the snippet had no site key. Copy the snippet from pivitlab and replace the tag on your site.',
+});
+assert.ok(blocked.includes('no site key'));
+assert.ok(blocked.includes('Use Test your snippet.'));
+assert.ok(blocked.includes('If you use Google Tag Manager, recopy the snippet.'));
+assert.ok(!blocked.includes('Copy the snippet from pivitlab and replace the tag'));
+assert.strictEqual(
+  startSnippetError(null),
+  'We have not seen the snippet on your site yet. Use Test your snippet. If you use Google Tag Manager, recopy the snippet.'
+);
+
+const gtmLine = ui.GTM_SETUP_LINE;
+assert.strictEqual(dashboard.split(gtmLine).length - 1, 1);
+assert.ok(dashboard.includes('id="setup-gtm-note"'));
+assert.ok(dashboard.includes('id="snippet-test-modal"'));
+assert.ok(dashboard.includes('data-snippet-test'));
+assert.ok(dashboard.includes('id="unverified-snippet-test"'));
+assert.ok(dashboard.includes('Check again'));
+assert.ok(dashboard.includes('Open my site'));
+assert.ok(dashboard.includes("The snippet is in the site's &lt;head&gt; on every page."));
+assert.strictEqual(dashboard.split('Google Tag Manager').length - 1, 2);
+
+const when = ui.formatSeen('2026-12-04T14:05:00.000Z');
+assert.ok(when.includes('2026'));
+assert.ok(when.includes('Dec'));
+assert.ok(when.includes('14:05'));
+const verifiedView = ui.snippetTestView({
+  verified: true,
+  verified_at: '2026-12-04T14:05:00.000Z',
+  domains: ['heclr.com'],
+  public_key: key,
+});
+assert.strictEqual(verifiedView.verified, true);
+assert.ok(verifiedView.text.startsWith('Verified. Last seen '));
+assert.strictEqual(verifiedView.url, 'https://heclr.com');
+const waitingView = ui.snippetTestView({
+  verified: false,
+  domains: ['heclr.com'],
+  public_key: key,
+});
+assert.strictEqual(waitingView.verified, false);
+assert.strictEqual(waitingView.text, 'Not seen yet.');
+assert.strictEqual(waitingView.key, key);
+assert.strictEqual(ui.snippetTestView({ verified: true }).text, 'Verified.');
+assert.strictEqual(ui.snippetTestView({ verified: false, domains: ['https://evil.test'] }).url, '');
 
 console.log('site-key tests passed');
