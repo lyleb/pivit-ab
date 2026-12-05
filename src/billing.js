@@ -258,6 +258,12 @@ function logStripeFailure(label, err) {
   console.error(label, err && err.message, err && err.code, err && err.type);
 }
 
+function rejectRemovedCheckoutParams(params) {
+  if (params && Object.prototype.hasOwnProperty.call(params, 'payment_method_types')) {
+    throw new Error('payment_method_types must not be sent');
+  }
+}
+
 async function startCheckout({ experiment, planId, country, postcode, consent, email, name }) {
   const plan = planById(planId);
   if (!plan) return { ok: false, status: 400, error: 'Choose Getting going or Going places.' };
@@ -294,6 +300,7 @@ async function startCheckout({ experiment, planId, country, postcode, consent, e
       plan,
       origin: origin(),
     });
+    rejectRemovedCheckoutParams(params);
     const session = await stripe.checkout.sessions.create(params);
     await db.query(
       `UPDATE experiments
@@ -694,12 +701,14 @@ async function freshCheckoutUrl(experiment) {
   if (!stripe || !experiment.stripe_customer_id) return '';
   try {
     const plan = planById(experiment.billing_plan);
-    const session = await stripe.checkout.sessions.create(checkoutSessionParams({
+    const params = checkoutSessionParams({
       customerId: experiment.stripe_customer_id,
       experimentId: experiment.id,
       plan,
       origin: origin(),
-    }));
+    });
+    rejectRemovedCheckoutParams(params);
+    const session = await stripe.checkout.sessions.create(params);
     await db.query(
       `UPDATE experiments SET checkout_session_id = $2, billing_status = 'awaiting_card' WHERE id = $1 AND billing_status IN ('none', 'awaiting_card')`,
       [experiment.id, session.id]
