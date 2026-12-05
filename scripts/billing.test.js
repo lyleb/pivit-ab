@@ -82,16 +82,14 @@ const params = plans.checkoutSessionParams({
 });
 assert.strictEqual(params.mode, 'setup');
 assert.strictEqual(params.currency, 'gbp');
-assert.strictEqual(params.setup_intent_data.usage, 'off_session');
-assert.strictEqual(Object.prototype.hasOwnProperty.call(params, 'payment_method_types'), false);
+assert.deepStrictEqual(params.payment_method_types, ['card']);
+assert.deepStrictEqual(params.managed_payments, { enabled: false });
+assert.strictEqual(Object.prototype.hasOwnProperty.call(params.setup_intent_data, 'usage'), false);
+assert.strictEqual(params.setup_intent_data.description, 'Getting going card for a later charge');
 assert.strictEqual(params.integration_identifier, 'pivitlab_setup_abcdefgh');
 assert.match(plans.integrationIdentifier(Buffer.from([0, 1, 2, 3, 4, 5, 6, 7])), /^pivitlab_setup_[a-z]{8}$/);
 assert.strictEqual(params.metadata.quoted_price, '119.00');
 assert.strictEqual(params.metadata.test_id, '11111111-1111-1111-1111-111111111111');
-const offSession = plans.setupIntentOffSessionUpdate();
-assert.strictEqual(offSession.usage, 'off_session');
-assert.strictEqual(offSession.payment_method_options.card.setup_credential_usage, 'unscheduled');
-assert.strictEqual(Object.prototype.hasOwnProperty.call(offSession, 'payment_method_types'), false);
 
 const experiment = {
   id: '11111111-1111-1111-1111-111111111111',

@@ -26,7 +26,6 @@ const {
   quoteMailto,
   cardExpiringSoon,
   checkoutSessionParams,
-  setupIntentOffSessionUpdate,
   lineDescription,
   invoiceCreateParams,
   invoiceItemParams,
@@ -71,11 +70,6 @@ function siteLabel(row) {
   const domains = row.site_domains || row.allowed_hosts;
   if (Array.isArray(domains) && domains.length) return String(domains[0]);
   return '';
-}
-
-function unknownParameter(err, name) {
-  const message = String((err && err.message) || '');
-  return /unknown parameter/i.test(message) && message.toLowerCase().includes(String(name).toLowerCase());
 }
 
 async function markFreeTest(client, accountId, experimentId, testType) {
@@ -260,36 +254,8 @@ async function ensureCustomer(stripe, experiment, { email, name, country, postco
   return customer.id;
 }
 
-function setupIntentIdOf(session) {
-  if (!session || !session.setup_intent) return '';
-  return typeof session.setup_intent === 'string' ? session.setup_intent : (session.setup_intent.id || '');
-}
-
-async function openSetupCheckout(stripe, params) {
-  try {
-    return await stripe.checkout.sessions.create(params);
-  } catch (err) {
-    if (params.setup_intent_data && params.setup_intent_data.usage && unknownParameter(err, 'usage')) {
-      const retry = Object.assign({}, params, {
-        setup_intent_data: Object.assign({}, params.setup_intent_data),
-      });
-      delete retry.setup_intent_data.usage;
-      return stripe.checkout.sessions.create(retry);
-    }
-    throw err;
-  }
-}
-
-async function markSetupIntentOffSession(stripe, session) {
-  const setupIntentId = setupIntentIdOf(session);
-  if (!setupIntentId || !stripe.setupIntents || !stripe.setupIntents.update) return;
-  const update = setupIntentOffSessionUpdate();
-  try {
-    await stripe.setupIntents.update(setupIntentId, update);
-  } catch (err) {
-    if (!unknownParameter(err, 'setup_credential_usage')) throw err;
-    await stripe.setupIntents.update(setupIntentId, { usage: 'off_session' });
-  }
+function logStripeFailure(label, err) {
+  console.error(label, err && err.message, err && err.code, err && err.type);
 }
 
 async function startCheckout({ experiment, planId, country, postcode, consent, email, name }) {
@@ -328,11 +294,7 @@ async function startCheckout({ experiment, planId, country, postcode, consent, e
       plan,
       origin: origin(),
     });
-    if (Object.prototype.hasOwnProperty.call(params, 'payment_method_types')) {
-      throw new Error('payment_method_types must not be sent');
-    }
-    const session = await openSetupCheckout(stripe, params);
-    await markSetupIntentOffSession(stripe, session);
+    const session = await stripe.checkout.sessions.create(params);
     await db.query(
       `UPDATE experiments
        SET billing_plan = $2,
@@ -348,7 +310,7 @@ async function startCheckout({ experiment, planId, country, postcode, consent, e
     );
     return { ok: true, url: session.url };
   } catch (err) {
-    console.error('[billing] checkout session was not created', err && err.message);
+    logStripeFailure('[billing] checkout session was not created', err);
     return { ok: true, fallback: true, mailto: quote };
   }
 }
@@ -732,20 +694,19 @@ async function freshCheckoutUrl(experiment) {
   if (!stripe || !experiment.stripe_customer_id) return '';
   try {
     const plan = planById(experiment.billing_plan);
-    const session = await openSetupCheckout(stripe, checkoutSessionParams({
+    const session = await stripe.checkout.sessions.create(checkoutSessionParams({
       customerId: experiment.stripe_customer_id,
       experimentId: experiment.id,
       plan,
       origin: origin(),
     }));
-    await markSetupIntentOffSession(stripe, session);
     await db.query(
       `UPDATE experiments SET checkout_session_id = $2, billing_status = 'awaiting_card' WHERE id = $1 AND billing_status IN ('none', 'awaiting_card')`,
       [experiment.id, session.id]
     );
     return session.url || '';
   } catch (err) {
-    console.error('[billing] replacement card link was not created', err && err.message);
+    logStripeFailure('[billing] replacement card link was not created', err);
     return '';
   }
 }
