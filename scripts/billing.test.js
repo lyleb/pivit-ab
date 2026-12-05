@@ -150,6 +150,18 @@ assert.strictEqual(saved.patch.billing_status, 'card_on_file');
 assert.strictEqual(saved.patch.card_last4, '4242');
 assert.strictEqual(saved.actions[0].type, 'default_payment_method');
 assert.strictEqual(saved.emails[0].kind, 'card_saved');
+assert.strictEqual(events.cardLine(card.card), 'Visa ending 4242, expires 12/2030');
+const bare = events.applyBillingEvent({
+  type: 'checkout.session.completed',
+  object: { mode: 'setup', payment_status: 'no_payment_required', metadata: { test_id: experiment.id } },
+  experiment: { id: experiment.id, billing_status: 'awaiting_card', stripe_customer_id: 'cus_test' },
+  paymentMethod: { id: 'pm_bare', customer: 'cus_test' },
+  now: new Date('2026-12-05T12:00:00Z'),
+});
+assert.strictEqual(bare.patch.stripe_payment_method_id, 'pm_bare');
+assert.strictEqual(bare.patch.card_last4, null);
+assert.deepStrictEqual(bare.emails, []);
+assert.strictEqual(bare.patch.billing_notified_at, undefined);
 const again = events.applyBillingEvent({
   type: 'setup_intent.succeeded',
   object: { metadata: { test_id: experiment.id } },
@@ -218,6 +230,12 @@ const refund = events.applyBillingEvent({
 });
 assert.strictEqual(refund.record.kind, 'refund');
 assert.strictEqual(refund.record.stripe_id, 'ch_1');
+assert.strictEqual(refund.record.invoice_id, 'in_1');
+const refundWithoutInvoice = events.applyBillingEvent({
+  type: 'charge.refunded',
+  object: { id: 'ch_2', amount_refunded: 100, currency: 'gbp', payment_intent: 'pi_2' },
+});
+assert.strictEqual(refundWithoutInvoice.record.invoice_id, '');
 const note = events.applyBillingEvent({
   type: 'credit_note.created',
   object: { id: 'cn_1', amount: 1000, currency: 'gbp', invoice: 'in_1' },
