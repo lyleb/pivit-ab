@@ -21,7 +21,7 @@ Set these on the web service. Leave them unset until the Dashboard checklist is 
 
 Checkout stays closed until `BILLING_ENABLED` is on **and** both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set. If creating the Checkout session fails, the plan step shows **Request a quote** instead.
 
-Migration **029** adds the Stripe customer id on the account and the per-test billing columns. It runs on boot, like the other migrations. Existing tests stay on status `none`. Take a database backup before the deploy. See [BACKUPS.md](BACKUPS.md).
+Migration **029** adds the Stripe customer id on the account and the per-test billing columns. It runs on boot, like the other migrations. Existing tests stay on status `none`. Migration **030** adds `app_settings`, which stores the last Stripe mode (`test` or `live`). Take a database backup before the deploy. See [BACKUPS.md](BACKUPS.md).
 
 ## Dashboard checklist
 
@@ -80,6 +80,36 @@ Work in the sandbox first, then repeat in live.
    Prefer an [access policy](https://docs.stripe.com/keys.md#access-policies) that limits the key to Railway’s outbound addresses if you have a stable egress list. Railway Hobby does not publish a single address, so a policy may have to wait.
 
 7. **VAT.** When pivitlab is VAT-registered, create one Tax Rate in the Dashboard (exclusive, 20% or the rate that applies, inclusive off). Copy its id into `VAT_TAX_RATE_ID`. Until that variable is set, invoices are raised with no tax. This does **not** turn on Stripe Tax (`automatic_tax`). A tax rate id with no registration still adds the rate you created; it does not decide the rate from the customer’s country.
+
+## Moving from sandbox to live
+
+Do this in the live Stripe account. Live settings are separate from the sandbox, so the checklist above has to be repeated there. The clean-up below runs on the next deploy. There is no script to run on Railway.
+
+1. Activate the account. Set the statement descriptor to a name the cardholder will recognise.
+2. Settings → Managed Payments. Turn the default off. Settings → Payment methods: Cards and Link enabled. Checkout still sends `allowed_payment_method_types: ['card', 'link']` and `managed_payments: { enabled: false }`.
+3. Branding: name, icon, and colour on Checkout, the Customer Portal, and invoices.
+4. Smart Retries on. Email the customer when a payment fails, and include the hosted invoice link.
+5. Customer Portal on, with payment method update only.
+6. Create a restricted key with the same permissions as the sandbox key (the list in the Dashboard checklist). The prefix is `rk_live_`. Put it in `STRIPE_SECRET_KEY`.
+7. Add a live webhook endpoint `https://pivitlab.com/api/stripe/webhook` with the same events as the sandbox endpoint. Copy its new signing secret into `STRIPE_WEBHOOK_SECRET`. The sandbox `whsec_` will not verify live events.
+8. On Railway, swap these three together: `STRIPE_SECRET_KEY` (`rk_live_...`), `STRIPE_PUBLISHABLE_KEY` (`pk_live_...`), and `STRIPE_WEBHOOK_SECRET`. Leave `BILLING_ENABLED=true`.
+9. Deploy. On boot the server reads the secret-key prefix (`sk_test_` / `rk_test_` is test, `sk_live_` / `rk_live_` is live). If that mode differs from the mode stored last time, or nothing is stored and the key is live while sandbox ids are still in the database, it clears those ids in one transaction and stores the new mode. The log line is `[billing] Stripe mode changed test -> live: cleared N customers, M tests`. No key, or a key whose prefix is not one of those four, leaves every row as it is.
+10. Smoke test with a real card, then **Close without charge**, so nothing is taken. The Billing page should show the new card, then the closed row.
+
+What that clean-up does:
+
+| Before | After |
+| --- | --- |
+| Account `stripe_customer_id` | Cleared. |
+| `none`, including the first free test | Unchanged. The free-test rule is not touched. |
+| `awaiting_card` | `none`. Checkout session id cleared. Plan, quoted price, country, and postcode stay, so Plan and card shows again. |
+| `card_on_file` | `none`. Payment method id and card brand, last four, and expiry cleared. Plan and quoted price stay. |
+| `invoiced`, `paid`, `payment_failed`, `closed_no_charge` | Status stays, so Billing still shows that history. Stripe invoice id, payment method id, checkout session id, and card fields are cleared. Close reason and timestamps stay. |
+| Processed webhook event ids | Deleted. They belong to the previous mode. |
+
+`awaiting_card` and `card_on_file` become `none`, so Billing does not offer **Create invoice** for a sandbox card. `invoiced` and `payment_failed` keep their labels. **Create invoice** stays hidden because the payment method id is gone. **Close without charge** remains on those two. It does not call Stripe, because the invoice id is gone, and it still records the close and emails the customer that nothing is due. `paid` and `closed_no_charge` stay as they are, with no card shown. Refund and credit-note rows in `billing_adjustments` are kept. They are not sent to Stripe.
+
+A later boot with the same key does nothing. If Stripe still answers `resource_missing` (`No such customer`) for a stored customer, saving a card clears that id and creates a new customer. Creating an invoice, or opening the card portal, clears the id and shows an error telling you to save a card again.
 
 ## What the customer does
 

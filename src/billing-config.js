@@ -43,6 +43,15 @@ function checkoutReady(env = process.env) {
   return billingEnabled(env) && !!stripeSecret(env) && !!webhookSecret(env);
 }
 
+// Secret-key prefix only. Publishable keys are not a mode signal. An
+// unrecognised prefix is empty so the boot check leaves stored ids alone.
+function stripeModeFromSecret(secret) {
+  const key = String(secret || '').trim();
+  if (key.startsWith('sk_test_') || key.startsWith('rk_test_')) return 'test';
+  if (key.startsWith('sk_live_') || key.startsWith('rk_live_')) return 'live';
+  return '';
+}
+
 module.exports = {
   DEFAULT_NOTIFY_EMAIL,
   flagOn,
@@ -53,4 +62,5 @@ module.exports = {
   vatTaxRateId,
   billingNotifyEmail,
   checkoutReady,
+  stripeModeFromSecret,
 };
