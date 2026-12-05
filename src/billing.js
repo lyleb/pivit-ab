@@ -32,7 +32,7 @@ const {
   normaliseInvoicePence,
   invoiceIdempotencyKey,
 } = require('./billing-plans');
-const { applyBillingEvent, testIdFrom, paymentMethodId } = require('./billing-events');
+const { applyBillingEvent, testIdFrom, paymentMethodId, cardLine } = require('./billing-events');
 
 let stripeFactory = (key) => createStripeClient(key);
 
@@ -546,12 +546,16 @@ async function deliverEmails(experiment, emails, extra) {
   const price = formatPounds(experiment.quoted_price_pence) || 'the quoted price';
   const site = siteLabel(experiment);
   const link = adminTestUrl(experiment.id);
-  const card = experiment.card_last4
-    ? `${experiment.card_brand || 'Card'} ending ${experiment.card_last4}, expires ${experiment.card_exp_month || '—'}/${experiment.card_exp_year || '—'}`
-    : 'the card just saved';
+  const storedCard = cardLine({
+    brand: experiment.card_brand,
+    last4: experiment.card_last4,
+    exp_month: experiment.card_exp_month,
+    exp_year: experiment.card_exp_year,
+  });
+  const card = storedCard || 'the card just saved';
   for (const email of emails) {
     if (email.kind === 'card_saved') {
-      const fresh = extra && extra.card ? extra.card : card;
+      const fresh = (extra && extra.card) || card;
       await sendOperator(
         `Card saved for ${plan}`,
         [
@@ -691,8 +695,78 @@ async function experimentForInvoice(client, invoiceId, testId) {
 }
 
 async function retrievePaymentMethod(stripe, id) {
-  if (!stripe || !id) return null;
+  if (!stripe || !id || !stripe.paymentMethods || !stripe.paymentMethods.retrieve) return null;
   return stripe.paymentMethods.retrieve(id);
+}
+
+function cardFromAttempt(setupIntent) {
+  const attempt = setupIntent && setupIntent.latest_attempt;
+  const card = attempt && attempt.payment_method_details && attempt.payment_method_details.card;
+  if (card && card.last4) return card;
+  return null;
+}
+
+async function retrieveSetupIntent(stripe, id) {
+  if (!stripe || !stripe.setupIntents || !stripe.setupIntents.retrieve || !id) return null;
+  try {
+    return await stripe.setupIntents.retrieve(id, { expand: ['payment_method', 'latest_attempt'] });
+  } catch (err) {
+    console.warn('[billing] setup intent expand failed', err && err.message);
+    return stripe.setupIntents.retrieve(id);
+  }
+}
+
+async function paymentMethodForSetup(stripe, setupIntent) {
+  if (!setupIntent) return null;
+  let method = setupIntent.payment_method && typeof setupIntent.payment_method === 'object'
+    ? setupIntent.payment_method
+    : null;
+  const pmId = paymentMethodId(method) || paymentMethodId(setupIntent.payment_method);
+  if (pmId && (!method || !method.card || !method.card.last4)) {
+    const full = await retrievePaymentMethod(stripe, pmId);
+    if (full) method = full;
+  }
+  const card = (method && method.card && method.card.last4 && method.card) || cardFromAttempt(setupIntent);
+  const id = (method && method.id) || pmId;
+  if (!id) return null;
+  const base = method || { id };
+  if (card && (!base.card || !base.card.last4)) return Object.assign({}, base, { id, card });
+  return base;
+}
+
+async function paymentMethodForEvent(stripe, type, object) {
+  if (!object) return null;
+  if (type === 'checkout.session.completed') {
+    const setupId = paymentMethodId(object.setup_intent);
+    const setupIntent = setupId
+      ? await retrieveSetupIntent(stripe, setupId)
+      : (typeof object.setup_intent === 'object' ? object.setup_intent : null);
+    return paymentMethodForSetup(stripe, setupIntent);
+  }
+  if (type === 'setup_intent.succeeded') {
+    const setupIntent = object.id ? await retrieveSetupIntent(stripe, object.id) : object;
+    return paymentMethodForSetup(stripe, setupIntent || object);
+  }
+  return null;
+}
+
+async function invoiceIdForCharge(stripe, charge) {
+  if (!charge) return '';
+  const direct = paymentMethodId(charge.invoice);
+  if (direct) return direct;
+  const paymentIntentId = paymentMethodId(charge.payment_intent);
+  if (!paymentIntentId || !stripe || !stripe.invoicePayments || !stripe.invoicePayments.list) return '';
+  try {
+    const list = await stripe.invoicePayments.list({
+      payment: { type: 'payment_intent', payment_intent: paymentIntentId },
+      limit: 1,
+    });
+    const row = list && Array.isArray(list.data) ? list.data[0] : null;
+    return row ? paymentMethodId(row.invoice) : '';
+  } catch (err) {
+    console.warn('[billing] refund invoice was not found', err && err.message, err && err.code, err && err.type);
+    return '';
+  }
 }
 
 async function freshCheckoutUrl(experiment) {
@@ -738,19 +812,10 @@ async function processWebhookEvent(event, stripe) {
   const type = event.type;
   let paymentMethod = null;
   if (type === 'checkout.session.completed' || type === 'setup_intent.succeeded') {
-    let pmId = '';
-    if (type === 'setup_intent.succeeded') pmId = paymentMethodId(object && object.payment_method);
-    if (type === 'checkout.session.completed' && object) {
-      const setupId = paymentMethodId(object.setup_intent);
-      if (setupId && stripe && stripe.setupIntents) {
-        const setupIntent = typeof object.setup_intent === 'object'
-          ? object.setup_intent
-          : await stripe.setupIntents.retrieve(setupId);
-        pmId = paymentMethodId(setupIntent && setupIntent.payment_method);
-      }
-    }
-    paymentMethod = await retrievePaymentMethod(stripe, pmId);
+    paymentMethod = await paymentMethodForEvent(stripe, type, object);
   }
+  let chargeInvoiceId = '';
+  if (type === 'charge.refunded') chargeInvoiceId = await invoiceIdForCharge(stripe, object);
 
   const client = await db.pool.connect();
   let result = { ignored: true };
@@ -775,12 +840,12 @@ async function processWebhookEvent(event, stripe) {
     if (type === 'charge.refunded' || type === 'credit_note.created') {
       const decision = applyBillingEvent({ type, object });
       if (decision.record) {
-        const invoiceId = decision.record.invoice_id || (typeof object.invoice === 'string' ? object.invoice : '');
+        const invoiceId = decision.record.invoice_id || chargeInvoiceId;
         const testId = testIdFrom(object);
         const matched = await experimentForInvoice(client, invoiceId, testId);
         await client.query(
-          `INSERT INTO billing_adjustments (experiment_id, account_id, kind, stripe_id, amount_pence, currency)
-           VALUES ($1, $2, $3, $4, $5, $6)
+          `INSERT INTO billing_adjustments (experiment_id, account_id, kind, stripe_id, amount_pence, currency, invoice_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
            ON CONFLICT (kind, stripe_id) DO NOTHING`,
           [
             matched ? matched.id : null,
@@ -789,6 +854,7 @@ async function processWebhookEvent(event, stripe) {
             decision.record.stripe_id,
             decision.record.amount_pence,
             decision.record.currency,
+            invoiceId || null,
           ]
         );
       }
@@ -824,9 +890,7 @@ async function processWebhookEvent(event, stripe) {
     reminderUrl = await freshCheckoutUrl(experiment);
   }
   if (emails.length && experiment) {
-    const cardText = paymentMethod && paymentMethod.card
-      ? `${paymentMethod.card.brand || 'Card'} ending ${paymentMethod.card.last4}, expires ${paymentMethod.card.exp_month}/${paymentMethod.card.exp_year}`
-      : '';
+    const cardText = cardLine(paymentMethod && paymentMethod.card);
     await deliverEmails(experiment, emails, { reminderUrl, card: cardText });
   }
   return { ok: true, ignored: !!result.ignored, type };
