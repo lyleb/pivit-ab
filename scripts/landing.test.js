@@ -47,6 +47,8 @@ function staticChecks() {
   assert.ok(pricing.includes('>£0</span>'));
   assert.ok(pricing.includes('From</span><span class="figure">£119'));
   assert.ok(pricing.includes('From</span><span class="figure">£229'));
+  assert.ok(pricing.includes('<span class="vat">excl. VAT</span>'));
+  assert.strictEqual(pricing.split('>excl. VAT<').length - 1, 2);
   assert.ok(pricing.includes('>Custom</span>'));
   assert.ok(pricing.includes('1,000 to 1,500 visits a week'));
   assert.ok(pricing.includes('2,000+ visits a week'));
@@ -58,6 +60,8 @@ function staticChecks() {
   assert.ok(pricing.includes('href="mailto:info@pivitlab.com">Contact us</a>'));
   assert.strictEqual(pricing.split('btn-primary').length - 1, 1);
   assert.ok(source.includes('Your first test is free: one complete A/B test on up to 250 visits a week'));
+  assert.ok(source.includes('Getting going is from £119 excl. VAT'));
+  assert.ok(source.includes('Going places is from £229 excl. VAT'));
   assert.ok(source.includes('Enterprise or Agency is by arrangement: <a href="mailto:info@pivitlab.com">info@pivitlab.com</a>.'));
   assert.ok(!source.includes('Simple pricing is on its way'));
   assert.ok(!source.includes('finalising'));

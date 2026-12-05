@@ -1,0 +1,496 @@
+// Billing against Postgres with Stripe replaced by a fake client.
+// Covers Checkout setup, the quote fallback, webhook signatures and
+// idempotency, invoice creation, and closing without a charge.
+const assert = require('assert');
+const http = require('http');
+const express = require('express');
+const pg = require('./test-postgres');
+
+function request(server, method, urlPath, body, headers) {
+  return new Promise((resolve, reject) => {
+    const payload = body == null ? null : (Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body)));
+    const { port } = server.address();
+    const req = http.request({
+      port,
+      method,
+      path: urlPath,
+      headers: Object.assign(
+        { 'user-agent': 'Mozilla/5.0 (compatible; pivitlab-check)' },
+        payload && !Buffer.isBuffer(body) ? { 'content-type': 'application/json' } : {},
+        payload ? { 'content-length': payload.length } : {},
+        headers || {}
+      ),
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let json = null;
+        if (text && res.headers['content-type'] && res.headers['content-type'].includes('json')) {
+          try { json = JSON.parse(text); } catch (err) { json = null; }
+        }
+        resolve({ status: res.statusCode, text, json, headers: res.headers });
+      });
+    });
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+function listen(app) {
+  return new Promise((resolve) => {
+    const server = app.listen(0, () => resolve(server));
+  });
+}
+
+function appFor(session) {
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => {
+    req.session = Object.assign({}, session);
+    req.ip = '127.0.0.1';
+    next();
+  });
+  app.use('/api/experiments', require('../src/routes/billing'));
+  app.use('/api/experiments', require('../src/routes/experiments'));
+  app.use('/api/admin', require('../src/routes/billing-admin'));
+  return app;
+}
+
+function fakeStripe() {
+  const calls = [];
+  const api = {
+    calls,
+    failCheckout: false,
+    customers: {
+      create: async (params) => {
+        calls.push(['customers.create', params]);
+        return { id: 'cus_test' };
+      },
+      update: async (id, params) => {
+        calls.push(['customers.update', id, params]);
+        return { id };
+      },
+    },
+    checkout: {
+      sessions: {
+        create: async (params) => {
+          calls.push(['checkout.sessions.create', params]);
+          if (params && Object.prototype.hasOwnProperty.call(params, 'payment_method_types')) {
+            throw new Error('payment_method_types was sent');
+          }
+          if (api.failCheckout) {
+            api.failCheckout = false;
+            throw new Error('stripe down');
+          }
+          return {
+            id: 'cs_test',
+            url: 'https://checkout.stripe.com/c/pay/cs_test',
+            setup_intent: 'seti_test',
+          };
+        },
+      },
+    },
+    setupIntents: {
+      update: async (id, params) => {
+        calls.push(['setupIntents.update', id, params]);
+        return { id };
+      },
+      retrieve: async (id) => ({ id, payment_method: 'pm_test' }),
+    },
+    paymentMethods: {
+      retrieve: async (id) => ({
+        id,
+        customer: 'cus_test',
+        card: { brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2030 },
+      }),
+      detach: async (id) => {
+        calls.push(['paymentMethods.detach', id]);
+        return { id };
+      },
+    },
+    invoices: {
+      create: async (params, opts) => {
+        calls.push(['invoices.create', params, opts]);
+        return { id: 'in_test', status: 'draft' };
+      },
+      finalizeInvoice: async (id) => {
+        calls.push(['invoices.finalizeInvoice', id]);
+        return { id, status: 'open', hosted_invoice_url: 'https://invoice.stripe.com/i/test' };
+      },
+      voidInvoice: async (id) => {
+        calls.push(['invoices.voidInvoice', id]);
+        return { id, status: 'void' };
+      },
+    },
+    invoiceItems: {
+      create: async (params, opts) => {
+        calls.push(['invoiceItems.create', params, opts]);
+        return { id: 'ii_test' };
+      },
+    },
+    billingPortal: {
+      sessions: {
+        create: async (params) => {
+          calls.push(['portal', params]);
+          return { url: 'https://billing.stripe.com/p/session/test' };
+        },
+      },
+    },
+    webhooks: {
+      constructEvent(raw, signature, secret) {
+        if (signature !== 'good' || secret !== process.env.STRIPE_WEBHOOK_SECRET) {
+          throw new Error('bad signature');
+        }
+        return JSON.parse(Buffer.isBuffer(raw) ? raw.toString('utf8') : String(raw));
+      },
+    },
+  };
+  return api;
+}
+
+async function column(db, table, name) {
+  const result = await db.query(
+    `SELECT data_type, udt_name, is_nullable, column_default
+     FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`,
+    [table, name]
+  );
+  return result.rows[0] || null;
+}
+
+async function main() {
+  const admin = await pg.connectAdmin();
+  if (!admin) {
+    console.log('billing db tests skipped: postgres not reachable');
+    return;
+  }
+  const dbName = 'pivit_billing_' + Date.now().toString(36);
+  await pg.createDatabase(admin, dbName);
+  await admin.end();
+
+  const previous = {
+    DATABASE_URL: process.env.DATABASE_URL,
+    NODE_ENV: process.env.NODE_ENV,
+    BILLING_ENABLED: process.env.BILLING_ENABLED,
+    STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
+    STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
+    VAT_TAX_RATE_ID: process.env.VAT_TAX_RATE_ID,
+    BILLING_NOTIFY_EMAIL: process.env.BILLING_NOTIFY_EMAIL,
+    HOST_SCOPING: process.env.HOST_SCOPING,
+  };
+  process.env.DATABASE_URL = pg.databaseUrl(dbName);
+  process.env.NODE_ENV = 'test';
+  process.env.HOST_SCOPING = 'enforce';
+  process.env.BILLING_ENABLED = 'true';
+  process.env.STRIPE_SECRET_KEY = 'rk_test_billing';
+  process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test';
+  process.env.BILLING_NOTIFY_EMAIL = 'lyle@pivitlab.test';
+  delete process.env.VAT_TAX_RATE_ID;
+
+  const db = require('../src/db');
+  const { migrate } = require('../src/db/migrate');
+  const billing = require('../src/billing');
+  const mailer = require('../src/mailer');
+  const { handleStripeWebhook } = require('../src/routes/stripe-webhook');
+  const sent = [];
+  mailer.sendEmail = async (message) => {
+    sent.push(message);
+    return { sent: false, logged: true };
+  };
+  const stripe = fakeStripe();
+  billing.setStripeFactory(() => stripe);
+
+  const servers = [];
+  try {
+    const applied = await migrate();
+    assert.ok(applied.includes('029'));
+    assert.deepStrictEqual(await migrate(), []);
+    const status = await column(db, 'experiments', 'billing_status');
+    assert.strictEqual(status.udt_name, 'billing_status');
+    assert.ok(String(status.column_default).includes('none'));
+    const customer = await column(db, 'accounts', 'stripe_customer_id');
+    assert.strictEqual(customer.is_nullable, 'YES');
+    const quoted = await column(db, 'experiments', 'quoted_price_pence');
+    assert.strictEqual(quoted.is_nullable, 'YES');
+
+    const north = await db.query(`INSERT INTO accounts (name) VALUES ('North Ltd') RETURNING id`);
+    const south = await db.query(`INSERT INTO accounts (name) VALUES ('South Ltd') RETURNING id`);
+    const northId = north.rows[0].id;
+    const southId = south.rows[0].id;
+    const owner = await db.query(
+      `INSERT INTO users (email, verified_at) VALUES ('ada@north.example', now()) RETURNING id`
+    );
+    const adminUser = await db.query(
+      `INSERT INTO users (email, verified_at, is_superadmin) VALUES ('admin@pivitlab.test', now(), true) RETURNING id`
+    );
+    const southOwner = await db.query(
+      `INSERT INTO users (email, verified_at) VALUES ('sam@south.example', now()) RETURNING id`
+    );
+    const ownerId = owner.rows[0].id;
+    const adminId = adminUser.rows[0].id;
+    const southOwnerId = southOwner.rows[0].id;
+    await db.query(
+      `INSERT INTO memberships (account_id, user_id, role) VALUES ($1, $2, 'owner'), ($3, $4, 'owner')`,
+      [northId, ownerId, southId, southOwnerId]
+    );
+    const ownerServer = await listen(appFor({ role: 'owner', accountId: northId, userId: ownerId, customer: true }));
+    const adminServer = await listen(appFor({ role: 'owner', accountId: northId, userId: adminId, superadmin: true }));
+    const strangerServer = await listen(appFor({ role: 'owner', accountId: southId, userId: southOwnerId, customer: true }));
+    servers.push(ownerServer, adminServer, strangerServer);
+
+    const first = await db.query(
+      `INSERT INTO experiments (name, url_match, status, allowed_hosts, account_id, test_type, billing_plan, quoted_price_pence, created_at)
+       VALUES ('First', '/first', 'paused', ARRAY['shop.example'], $1, 'live', 'free', 0, now() - interval '1 hour')
+       RETURNING id`,
+      [northId]
+    );
+    const second = await db.query(
+      `INSERT INTO experiments (name, url_match, status, allowed_hosts, account_id, test_type)
+       VALUES ('Homepage headline', '/home', 'paused', ARRAY['shop.example'], $1, 'live')
+       RETURNING id`,
+      [northId]
+    );
+    const firstId = first.rows[0].id;
+    const secondId = second.rows[0].id;
+
+    const freeView = await request(ownerServer, 'GET', `/api/experiments/${firstId}/billing`);
+    assert.strictEqual(freeView.status, 200, freeView.text);
+    assert.strictEqual(freeView.json.kind, 'free');
+    const paidView = await request(ownerServer, 'GET', `/api/experiments/${secondId}/billing`);
+    assert.strictEqual(paidView.json.kind, 'paid');
+    assert.strictEqual(paidView.json.checkout, true);
+
+    const missingConsent = await request(ownerServer, 'POST', `/api/experiments/${secondId}/billing/checkout`, {
+      plan: 'getting_going', country: 'GB', postcode: 'SW1A 1AA', consent: false,
+    });
+    assert.strictEqual(missingConsent.status, 400);
+
+    const checkout = await request(ownerServer, 'POST', `/api/experiments/${secondId}/billing/checkout`, {
+      plan: 'getting_going', country: 'GB', postcode: 'SW1A 1AA', consent: true,
+    });
+    assert.strictEqual(checkout.status, 200, checkout.text);
+    assert.strictEqual(checkout.json.url, 'https://checkout.stripe.com/c/pay/cs_test');
+    const created = stripe.calls.find((call) => call[0] === 'checkout.sessions.create');
+    assert.ok(created);
+    assert.strictEqual(created[1].mode, 'setup');
+    assert.strictEqual(created[1].currency, 'gbp');
+    assert.strictEqual(created[1].setup_intent_data.usage, 'off_session');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(created[1], 'payment_method_types'), false);
+    assert.match(created[1].integration_identifier, /^pivitlab_setup_[a-z]{8}$/);
+    const updated = stripe.calls.find((call) => call[0] === 'setupIntents.update');
+    assert.strictEqual(updated[2].payment_method_options.card.setup_credential_usage, 'unscheduled');
+    assert.strictEqual(updated[2].usage, 'off_session');
+    const stored = await db.query(
+      `SELECT billing_plan, quoted_price_pence, billing_status, billing_country, billing_postcode
+       FROM experiments WHERE id = $1`,
+      [secondId]
+    );
+    assert.strictEqual(stored.rows[0].billing_plan, 'getting_going');
+    assert.strictEqual(stored.rows[0].quoted_price_pence, 11900);
+    assert.strictEqual(stored.rows[0].billing_status, 'awaiting_card');
+    assert.strictEqual(stored.rows[0].billing_country, 'GB');
+    assert.strictEqual(stored.rows[0].billing_postcode, 'SW1A 1AA');
+
+    stripe.failCheckout = true;
+    const stripeDown = await request(ownerServer, 'POST', `/api/experiments/${secondId}/billing/checkout`, {
+      plan: 'getting_going', country: 'GB', postcode: 'SW1A 1AA', consent: true,
+    });
+    assert.strictEqual(stripeDown.status, 200, stripeDown.text);
+    assert.strictEqual(stripeDown.json.fallback, true);
+    assert.ok(decodeURIComponent(stripeDown.json.mailto).includes('Quote request: Getting going (from £119 excl. VAT)'));
+
+    const blocked = await request(ownerServer, 'PATCH', `/api/experiments/${secondId}/status`, { status: 'running' });
+    assert.strictEqual(blocked.status, 400, blocked.text);
+    assert.ok(blocked.json.error.includes('Save a card'));
+
+    const other = await request(strangerServer, 'GET', `/api/experiments/${secondId}/billing`);
+    assert.strictEqual(other.status, 404);
+
+    const webhookApp = express();
+    webhookApp.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), handleStripeWebhook);
+    const webhookServer = await listen(webhookApp);
+    servers.push(webhookServer);
+    const event = {
+      id: 'evt_card',
+      type: 'checkout.session.completed',
+      data: {
+        object: {
+          id: 'cs_test',
+          mode: 'setup',
+          payment_status: 'no_payment_required',
+          setup_intent: 'seti_test',
+          metadata: { test_id: secondId },
+          client_reference_id: secondId,
+        },
+      },
+    };
+    const badSig = await request(webhookServer, 'POST', '/api/stripe/webhook', Buffer.from(JSON.stringify(event)), {
+      'content-type': 'application/json',
+      'stripe-signature': 'bad',
+    });
+    assert.strictEqual(badSig.status, 400);
+    const good = await request(webhookServer, 'POST', '/api/stripe/webhook', Buffer.from(JSON.stringify(event)), {
+      'content-type': 'application/json',
+      'stripe-signature': 'good',
+    });
+    assert.strictEqual(good.status, 200, good.text);
+    assert.strictEqual(good.json.duplicate, false);
+    const duplicate = await request(webhookServer, 'POST', '/api/stripe/webhook', Buffer.from(JSON.stringify(event)), {
+      'content-type': 'application/json',
+      'stripe-signature': 'good',
+    });
+    assert.strictEqual(duplicate.json.duplicate, true);
+    const cardRow = await db.query(
+      `SELECT billing_status, card_last4, card_brand, stripe_payment_method_id FROM experiments WHERE id = $1`,
+      [secondId]
+    );
+    assert.strictEqual(cardRow.rows[0].billing_status, 'card_on_file');
+    assert.strictEqual(cardRow.rows[0].card_last4, '4242');
+    assert.strictEqual(cardRow.rows[0].card_brand, 'visa');
+    assert.ok(stripe.calls.some((call) => (
+      call[0] === 'customers.update'
+      && call[2]
+      && call[2].invoice_settings
+      && call[2].invoice_settings.default_payment_method === 'pm_test'
+    )));
+    assert.strictEqual(sent.filter((message) => message.subject === 'Card saved for Getting going').length, 1);
+    const note = sent.find((message) => message.subject === 'Card saved for Getting going');
+    assert.ok(note.text.includes('North Ltd'));
+    assert.ok(note.text.includes('4242'));
+    assert.ok(note.text.includes('#billing?test='));
+    assert.strictEqual(note.to, 'lyle@pivitlab.test');
+
+    const started = await request(ownerServer, 'PATCH', `/api/experiments/${secondId}/status`, { status: 'running' });
+    assert.strictEqual(started.status, 200, started.text);
+    assert.strictEqual(started.json.status, 'running');
+
+    const hidden = await request(ownerServer, 'GET', '/api/admin/billing');
+    assert.strictEqual(hidden.status, 404);
+    const list = await request(adminServer, 'GET', '/api/admin/billing');
+    assert.strictEqual(list.status, 200, list.text);
+    const row = list.json.tests.find((test) => test.id === secondId);
+    assert.ok(row);
+    assert.strictEqual(row.plan_name, 'Getting going');
+    assert.strictEqual(row.card.last4, '4242');
+    assert.strictEqual(row.can_invoice, true);
+
+    const invoice = await request(adminServer, 'POST', `/api/admin/billing/${secondId}/invoice`, { amount_pence: 15000 });
+    assert.strictEqual(invoice.status, 200, invoice.text);
+    const invoiceCall = stripe.calls.find((call) => call[0] === 'invoices.create');
+    assert.strictEqual(invoiceCall[2].idempotencyKey, `invoice:${secondId}`);
+    assert.strictEqual(invoiceCall[1].collection_method, 'charge_automatically');
+    assert.strictEqual(invoiceCall[1].auto_advance, true);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(invoiceCall[1], 'default_tax_rates'), false);
+    const itemCall = stripe.calls.find((call) => call[0] === 'invoiceItems.create');
+    assert.strictEqual(itemCall[1].amount, 15000);
+    assert.ok(itemCall[1].description.includes('Getting going'));
+    assert.ok(itemCall[1].description.includes('Homepage headline'));
+    assert.strictEqual(itemCall[1].metadata.test_id, secondId);
+    const invoiced = await db.query(`SELECT billing_status, stripe_invoice_id FROM experiments WHERE id = $1`, [secondId]);
+    assert.strictEqual(invoiced.rows[0].billing_status, 'invoiced');
+    assert.strictEqual(invoiced.rows[0].stripe_invoice_id, 'in_test');
+    const secondInvoice = await request(adminServer, 'POST', `/api/admin/billing/${secondId}/invoice`, { amount_pence: 15000 });
+    assert.strictEqual(secondInvoice.status, 400);
+
+    sent.length = 0;
+    const failedEvent = {
+      id: 'evt_fail',
+      type: 'invoice.payment_failed',
+      data: {
+        object: {
+          id: 'in_test',
+          status: 'open',
+          hosted_invoice_url: 'https://invoice.stripe.com/i/test',
+          metadata: { test_id: secondId },
+        },
+      },
+    };
+    const failed = await request(webhookServer, 'POST', '/api/stripe/webhook', Buffer.from(JSON.stringify(failedEvent)), {
+      'content-type': 'application/json',
+      'stripe-signature': 'good',
+    });
+    assert.strictEqual(failed.status, 200, failed.text);
+    const failedRow = await db.query(`SELECT billing_status FROM experiments WHERE id = $1`, [secondId]);
+    assert.strictEqual(failedRow.rows[0].billing_status, 'payment_failed');
+    assert.ok(sent.some((message) => message.to === 'ada@north.example' && message.text.includes('https://invoice.stripe.com/i/test')));
+    assert.ok(sent.some((message) => message.to === 'lyle@pivitlab.test' && message.subject.includes('Payment failed')));
+
+    const portal = await request(ownerServer, 'POST', `/api/experiments/${secondId}/billing/portal`, {});
+    assert.strictEqual(portal.status, 200, portal.text);
+    const portalCall = stripe.calls.find((call) => call[0] === 'portal');
+    assert.strictEqual(portalCall[1].flow_data.type, 'payment_method_update');
+    assert.strictEqual(portalCall[1].customer, 'cus_test');
+    const otherPortal = await request(strangerServer, 'POST', `/api/experiments/${secondId}/billing/portal`, {});
+    assert.strictEqual(otherPortal.status, 404);
+
+    sent.length = 0;
+    const closed = await request(adminServer, 'POST', `/api/admin/billing/${secondId}/close`, {
+      reason: 'pivitlab could not run on the site',
+    });
+    assert.strictEqual(closed.status, 200, closed.text);
+    assert.ok(stripe.calls.some((call) => call[0] === 'invoices.voidInvoice'));
+    assert.ok(stripe.calls.some((call) => call[0] === 'paymentMethods.detach' && call[1] === 'pm_test'));
+    const closedRow = await db.query(
+      `SELECT billing_status, stripe_payment_method_id, close_reason FROM experiments WHERE id = $1`,
+      [secondId]
+    );
+    assert.strictEqual(closedRow.rows[0].billing_status, 'closed_no_charge');
+    assert.strictEqual(closedRow.rows[0].stripe_payment_method_id, null);
+    assert.ok(sent.some((message) => message.to === 'ada@north.example' && message.text.includes('will not charge')));
+
+    process.env.BILLING_ENABLED = 'false';
+    delete process.env.STRIPE_SECRET_KEY;
+    const fallback = await request(ownerServer, 'POST', `/api/experiments/${secondId}/billing/checkout`, {
+      plan: 'going_places', country: 'GB', postcode: 'SW1A 1AA', consent: true,
+    });
+    assert.strictEqual(fallback.status, 200, fallback.text);
+    assert.strictEqual(fallback.json.fallback, true);
+    assert.ok(decodeURIComponent(fallback.json.mailto).includes('Quote request: Going places (from £229 excl. VAT)'));
+    assert.ok(decodeURIComponent(fallback.json.mailto).includes('ada@north.example'));
+    const freeStart = await request(ownerServer, 'PATCH', `/api/experiments/${firstId}/status`, { status: 'running' });
+    assert.strictEqual(freeStart.status, 200, freeStart.text);
+
+    const refundEvent = {
+      id: 'evt_refund',
+      type: 'charge.refunded',
+      data: { object: { id: 'ch_refund', amount_refunded: 11900, currency: 'gbp', invoice: 'in_test' } },
+    };
+    process.env.STRIPE_SECRET_KEY = 'rk_test_billing';
+    process.env.BILLING_ENABLED = 'true';
+    const recorded = await request(webhookServer, 'POST', '/api/stripe/webhook', Buffer.from(JSON.stringify(refundEvent)), {
+      'content-type': 'application/json',
+      'stripe-signature': 'good',
+    });
+    assert.strictEqual(recorded.status, 200, recorded.text);
+    const adjustment = await db.query(`SELECT kind, stripe_id, amount_pence FROM billing_adjustments`);
+    assert.strictEqual(adjustment.rows[0].kind, 'refund');
+    assert.strictEqual(adjustment.rows[0].stripe_id, 'ch_refund');
+    const again = await request(webhookServer, 'POST', '/api/stripe/webhook', Buffer.from(JSON.stringify(refundEvent)), {
+      'content-type': 'application/json',
+      'stripe-signature': 'good',
+    });
+    assert.strictEqual(again.json.duplicate, true);
+    const count = await db.query(`SELECT COUNT(*)::int AS n FROM billing_adjustments`);
+    assert.strictEqual(count.rows[0].n, 1);
+
+    console.log('billing db tests passed');
+  } finally {
+    for (const server of servers) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    try { await db.pool.end(); } catch (err) { /* pool may already be closed */ }
+    await pg.dropDatabase(dbName);
+    Object.keys(previous).forEach((name) => {
+      if (previous[name] === undefined) delete process.env[name];
+      else process.env[name] = previous[name];
+    });
+    billing.setStripeFactory(null);
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

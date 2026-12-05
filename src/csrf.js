@@ -86,6 +86,8 @@ function exempt(req) {
   if (path === '/api/signals' || path.startsWith('/api/signals/')) return true;
   if (path === '/api/editor' || path.startsWith('/api/editor/')) return true;
   if (path === '/api/webhooks' || path.startsWith('/api/webhooks/')) return true;
+  // Stripe signs the body. There is no browser origin.
+  if (path === '/api/stripe/webhook') return true;
   return false;
 }
 

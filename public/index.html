@@ -15,6 +15,7 @@
 <script src="/url-match.js"></script>
 <script src="/plan.js"></script>
 <script src="/admin-ui.js"></script>
+<script src="/billing-ui.js"></script>
 <style>
   .app-shell { display: flex; min-height: 100vh; align-items: stretch; }
   .sidebar {
@@ -66,6 +67,24 @@
   .page.active { display: block; }
   /* Programmatic focus on a route change. The heading is not in the tab order. */
   .page h1[tabindex="-1"]:focus { outline: none; }
+  .plan-step a { color: #c4b6ff; }
+  .plan-step a:hover { color: #fff; }
+  .plan-options { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
+  .plan-option { display: flex; gap: 12px; align-items: flex-start; justify-content: flex-start; text-align: left; border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+  .plan-option input { width: auto; flex: 0 0 auto; margin: 3px 0 0; padding: 0; }
+  #billing-list .table-scroll { overflow-x: auto; }
+  #billing-list .table-scroll table { min-width: 0; width: 100%; }
+  #billing-list .table-scroll th:first-child,
+  #billing-list .table-scroll td:first-child {
+    position: static; max-width: none; box-shadow: none; white-space: normal;
+  }
+  #billing-list th, #billing-list td { vertical-align: top; white-space: normal; }
+  #billing-list .billing-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; white-space: normal; }
+  .consent-line { margin: 12px 0; }
+  .card-expiring { color: #e6c27a; font-weight: 700; }
+  .vat { font-size: 0.78em; color: var(--text-muted); font-weight: 650; }
+  .billing-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  tr.billing-focus { outline: 2px solid var(--indigo); outline-offset: -2px; }
   .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
   .home-alerts {
     border: 1px solid var(--border); background: var(--card); border-radius: var(--radius);
@@ -806,6 +825,7 @@
       <button type="button" class="nav-item active" id="nav-page-home" data-go="#home" aria-current="page">Experiments</button>
       <button type="button" class="nav-item" id="nav-page-sites" data-go="#sites">Sites</button>
       <button type="button" class="nav-item" id="nav-page-team" data-go="#team" hidden>Team</button>
+      <button type="button" class="nav-item" id="nav-page-billing" data-go="#billing" hidden>Billing</button>
     </nav>
     <div class="sidebar-foot">
       <a class="nav-item" href="/help.html">Help</a>
@@ -1448,6 +1468,46 @@
       </section>
     </div>
 
+    <div id="page-billing" class="page">
+      <div class="page-head">
+        <div>
+          <h1 tabindex="-1">Billing</h1>
+          <p class="hint" style="margin:4px 0 0;">Cards saved for a test, and the invoice you raise after it finishes. Prices are excl. VAT. A card that expires within 30 days is marked.</p>
+        </div>
+      </div>
+      <p id="billing-denied" class="hint" hidden></p>
+      <p id="billing-msg" class="hint"></p>
+      <section class="card" id="billing-card">
+        <div id="billing-list"><p class="hint">Loading…</p></div>
+      </section>
+      <dialog id="billing-invoice-dialog">
+        <form method="dialog" id="billing-invoice-form">
+          <h2>Create invoice</h2>
+          <p id="billing-invoice-copy"></p>
+          <label for="billing-invoice-amount">Amount (£, excl. VAT)</label>
+          <input id="billing-invoice-amount" inputmode="decimal" autocomplete="off">
+          <p class="hint">VAT is added on the invoice when a tax rate is set. The card is charged when you confirm.</p>
+          <div class="inline-actions">
+            <button type="submit" id="billing-invoice-confirm">Create invoice</button>
+            <button type="button" class="btn-ghost" id="billing-invoice-cancel">Cancel</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="billing-close-dialog">
+        <form method="dialog" id="billing-close-form">
+          <h2>Close without charge</h2>
+          <p id="billing-close-copy"></p>
+          <label for="billing-close-reason">Reason</label>
+          <textarea id="billing-close-reason" maxlength="500"></textarea>
+          <p class="hint">The card is removed. The customer gets an email confirming nothing is due.</p>
+          <div class="inline-actions">
+            <button type="submit" id="billing-close-confirm">Close without charge</button>
+            <button type="button" class="btn-ghost" id="billing-close-cancel">Cancel</button>
+          </div>
+        </form>
+      </dialog>
+    </div>
+
     <div id="page-users" class="page phone-route">
       <p class="phone-only-note" role="note" data-desktop-only="Managing users across agencies"></p>
       <div class="page-head">
@@ -2026,6 +2086,7 @@ function applySessionChrome() {
   if (invite && !UI.canOpenUsers(me)) invite.hidden = true;
   const ga4Admin = document.getElementById('ga4-admin-card');
   if (ga4Admin) ga4Admin.hidden = !(me.superadmin && !viewing);
+  applyNavHidden('nav-page-billing', !UI.canOpenBilling(me));
   const select = document.getElementById('view-as-select');
   const go = document.getElementById('view-as-go');
   const stop = document.getElementById('view-as-stop');
@@ -3273,13 +3334,200 @@ async function logout() {
   window.location.href = '/login.html';
 }
 
+async function mountPlanStep(exp) {
+  const slot = document.getElementById('plan-step');
+  if (!slot || !window.BillingUI || !exp) return;
+  slot.innerHTML = '';
+  const result = await callApi(`/api/experiments/${exp.id}/billing`, { headers: authHeaders() });
+  if (!slot.isConnected || !currentDetail || currentDetail.id !== exp.id) return;
+  if (!result.ok) return;
+  const model = BillingUI.planStepModel(result.data);
+  if (!model.show) return;
+  slot.innerHTML = BillingUI.planStepHtml(model);
+  const returned = new URLSearchParams(location.search).get('billing');
+  if (returned === 'card' && model.mode !== 'saved') {
+    const line = document.getElementById('billing-consent-line');
+    const note = document.createElement('p');
+    note.className = 'hint';
+    note.textContent = 'Checking the card…';
+    slot.prepend(note);
+  }
+  if (returned === 'cancel') {
+    detailError('The card was not saved. Nothing was charged.');
+  }
+}
+
+async function savePlanCard(btn) {
+  if (!currentDetail) return;
+  const plan = document.querySelector('input[name="billing-plan"]:checked');
+  const consent = document.getElementById('billing-consent');
+  const country = document.getElementById('billing-country');
+  const postcode = document.getElementById('billing-postcode');
+  if (!plan) { detailError('Choose a plan.'); return; }
+  if (!consent || !consent.checked) { detailError('Tick the box to agree to the charge after the test finishes.'); return; }
+  btn.disabled = true;
+  const result = await callApi(`/api/experiments/${currentDetail.id}/billing/checkout`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({
+      plan: plan.value,
+      country: country ? country.value : '',
+      postcode: postcode ? postcode.value.trim() : '',
+      consent: true,
+    }),
+  });
+  btn.disabled = false;
+  if (!result.ok) { detailError(result.message); return; }
+  if (result.data.fallback && result.data.mailto) {
+    detailError('The card page could not be opened. Use Request a quote instead.');
+    const slot = document.getElementById('plan-step');
+    if (slot) {
+      const link = document.createElement('p');
+      link.innerHTML = `<a href="${BillingUI.escapeHtml(result.data.mailto)}">Request a quote</a>`;
+      slot.appendChild(link);
+    }
+    return;
+  }
+  if (result.data.url) window.location.href = result.data.url;
+}
+
+async function updatePlanCard(btn) {
+  if (!currentDetail) return;
+  btn.disabled = true;
+  const result = await callApi(`/api/experiments/${currentDetail.id}/billing/portal`, {
+    method: 'POST',
+    headers: authHeaders(),
+  });
+  btn.disabled = false;
+  if (!result.ok) { detailError(result.message); return; }
+  if (result.data.url) window.location.href = result.data.url;
+}
+
+document.getElementById('page-detail').addEventListener('change', (event) => {
+  const input = event.target.closest('input[name="billing-plan"]');
+  if (!input) return;
+  const line = document.getElementById('billing-consent-line');
+  if (line) line.textContent = input.dataset.consent || '';
+});
+
+let billingFocus = '';
+
+async function loadBillingAdmin(route, token) {
+  const denied = document.getElementById('billing-denied');
+  const list = document.getElementById('billing-list');
+  const card = document.getElementById('billing-card');
+  const open = UI.canOpenBilling(sessionMe);
+  if (denied) {
+    denied.hidden = open;
+    denied.textContent = open ? '' : UI.billingDeniedMessage(sessionMe);
+  }
+  if (card) card.hidden = !open;
+  if (!open || !list) return;
+  billingFocus = route && route.test ? route.test : '';
+  list.innerHTML = '<p class="hint">Loading…</p>';
+  const result = await callApi('/api/admin/billing', { headers: authHeaders() });
+  if (token != null && token !== routeToken) return;
+  if (!result.ok) {
+    list.innerHTML = `<p class="error-msg">${UI.escapeHtml(result.message)}</p>`;
+    return;
+  }
+  list.innerHTML = BillingUI.billingTableHtml(result.data.tests || []);
+  if (billingFocus) {
+    const row = list.querySelector(`[data-billing-test="${CSS.escape(billingFocus)}"]`);
+    if (row) {
+      row.classList.add('billing-focus');
+      row.scrollIntoView({ block: 'center' });
+    }
+  }
+}
+
+function billingPoundsDefault(pence) {
+  const amount = Number(pence);
+  if (!Number.isInteger(amount)) return '';
+  return (amount / 100).toFixed(2);
+}
+
+document.getElementById('page-billing').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-billing-action]');
+  if (!button) return;
+  if (button.dataset.billingAction === 'invoice') {
+    const dialog = document.getElementById('billing-invoice-dialog');
+    const copy = document.getElementById('billing-invoice-copy');
+    const amount = document.getElementById('billing-invoice-amount');
+    dialog.dataset.id = button.dataset.id || '';
+    if (copy) copy.textContent = `Invoice ${button.dataset.name || 'this test'}. The quoted price is filled in. Change it if you agreed a different figure. The price is excl. VAT.`;
+    if (amount) amount.value = billingPoundsDefault(Number(button.dataset.pence));
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+  }
+  if (button.dataset.billingAction === 'close') {
+    const dialog = document.getElementById('billing-close-dialog');
+    const copy = document.getElementById('billing-close-copy');
+    const reason = document.getElementById('billing-close-reason');
+    dialog.dataset.id = button.dataset.id || '';
+    if (copy) copy.textContent = `Close ${button.dataset.name || 'this test'} without charging the card.`;
+    if (reason) reason.value = '';
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+  }
+});
+
+document.getElementById('billing-invoice-cancel').addEventListener('click', () => {
+  document.getElementById('billing-invoice-dialog').close();
+});
+document.getElementById('billing-close-cancel').addEventListener('click', () => {
+  document.getElementById('billing-close-dialog').close();
+});
+document.getElementById('billing-invoice-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const dialog = document.getElementById('billing-invoice-dialog');
+  const pence = BillingUI.poundsToPence(document.getElementById('billing-invoice-amount').value);
+  const msg = document.getElementById('billing-msg');
+  if (pence == null) {
+    if (msg) msg.textContent = 'Enter the amount in pounds, such as 119.00.';
+    return;
+  }
+  const result = await callApi(`/api/admin/billing/${dialog.dataset.id}/invoice`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ amount_pence: pence }),
+  });
+  if (!result.ok) {
+    if (msg) msg.textContent = result.message;
+    return;
+  }
+  dialog.close();
+  if (msg) msg.textContent = 'Invoice created. The card is charged for the amount you confirmed, plus VAT if a tax rate is set.';
+  await loadBillingAdmin({ test: dialog.dataset.id });
+});
+document.getElementById('billing-close-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const dialog = document.getElementById('billing-close-dialog');
+  const reason = document.getElementById('billing-close-reason').value.trim();
+  const msg = document.getElementById('billing-msg');
+  if (reason.length < 3) {
+    if (msg) msg.textContent = 'Add a short reason.';
+    return;
+  }
+  const result = await callApi(`/api/admin/billing/${dialog.dataset.id}/close`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ reason }),
+  });
+  if (!result.ok) {
+    if (msg) msg.textContent = result.message;
+    return;
+  }
+  dialog.close();
+  if (msg) msg.textContent = 'Closed without a charge. The customer has been emailed, and the card has been removed.';
+  await loadBillingAdmin({ test: dialog.dataset.id });
+});
+
 function go(hash) {
   if (location.hash === hash) applyRoute();
   else location.hash = hash;
 }
 
 function showPage(id) {
-  ['page-home', 'page-signals', 'page-integrations', 'page-detail', 'page-create', 'page-preview', 'page-status', 'page-audit', 'page-team', 'page-users', 'page-account'].forEach((pageId) => {
+  ['page-home', 'page-signals', 'page-integrations', 'page-detail', 'page-create', 'page-preview', 'page-status', 'page-audit', 'page-team', 'page-users', 'page-billing', 'page-account'].forEach((pageId) => {
     document.getElementById(pageId).classList.toggle('active', pageId === id);
   });
 }
@@ -3295,7 +3543,7 @@ function setNav(activeId) {
     'page-users': 'page-team',
   };
   const shown = parent[activeId] || activeId;
-  ['page-home', 'page-sites', 'page-team'].forEach((id) => {
+  ['page-home', 'page-sites', 'page-team', 'page-billing'].forEach((id) => {
     const el = document.getElementById('nav-' + id);
     if (!el) return;
     const on = id === shown;
@@ -3367,6 +3615,15 @@ async function applyRoute() {
     setNav('page-team');
     setTitle('pivitlab — Team');
     await loadTeam(token);
+    finish();
+    return;
+  }
+  const billingRoute = UI.billingRoute(hash);
+  if (billingRoute) {
+    showPage('page-billing');
+    setNav('page-billing');
+    setTitle('pivitlab — Billing');
+    await loadBillingAdmin(billingRoute, token);
     finish();
     return;
   }
@@ -4311,6 +4568,7 @@ function renderDetail() {
       </div>
     </div>
     <div id="health-panel" hidden></div>
+    <div id="plan-step"></div>
     <p id="detail-error" class="error-msg" hidden></p>
     <div id="detail-url-warning" class="preview-url-warning" role="status" aria-live="polite" hidden>
       <p id="detail-url-warning-text"></p>
@@ -4583,6 +4841,7 @@ function renderDetail() {
   `;
 
   paintDesktopOnlyNotes(document.getElementById('detail-root'));
+  mountPlanStep(exp);
   fillClientSelect(document.getElementById('settings-client'), 'None — internal only', exp.client_id || '');
   const activationSelect = document.getElementById('settings-activation');
   if (activationSelect) activationSelect.addEventListener('change', () => syncActivationInputs('settings'));
@@ -5156,6 +5415,14 @@ document.getElementById('page-detail').addEventListener('click', async (e) => {
     const pageUrl = requirePageUrl();
     if (!pageUrl) return;
     await makeEdits(currentDetail.id, id, btn, pageUrl);
+    return;
+  }
+  if (action === 'save-card') {
+    savePlanCard(btn);
+    return;
+  }
+  if (action === 'update-card') {
+    updatePlanCard(btn);
     return;
   }
   if (action === 'set-status') {

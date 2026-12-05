@@ -34,6 +34,7 @@ const { applyContentRevision } = require('./content-revision');
 const { applyAccountArchive } = require('./account-archive');
 const { applySignals } = require('./signals');
 const { applySiteAccess } = require('./site-access');
+const { applyBilling } = require('./billing');
 
 const LOCK_KEY = 814021;
 
@@ -115,6 +116,9 @@ const VERSIONS = [
   // Collaborator memberships, per-site grants and site invites.
   // Nothing is backfilled. Stays out of schema.sql.
   { version: '028', name: 'site-access', run: applySiteAccess },
+  // Stripe customer on the account, and per-test billing. Existing tests stay
+  // on billing_status none. Stays out of schema.sql.
+  { version: '029', name: 'billing', run: applyBilling },
 ];
 
 async function ensureMigrationsTable(queryable) {
