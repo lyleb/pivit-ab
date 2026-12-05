@@ -3357,38 +3357,63 @@ async function mountPlanStep(exp) {
   }
 }
 
+const cardSave = { inFlight: false };
+
+function showCardAttempt(message, mailto) {
+  const note = document.getElementById('billing-card-note');
+  if (note && window.BillingUI) {
+    BillingUI.fillCardNote(note, message, mailto);
+    detailError('');
+    return;
+  }
+  detailError(message || '');
+}
+
 async function savePlanCard(btn) {
   if (!currentDetail) return;
+  if (!window.BillingUI || !BillingUI.beginCardSave(cardSave, btn)) return;
+  showCardAttempt('');
   const plan = document.querySelector('input[name="billing-plan"]:checked');
   const consent = document.getElementById('billing-consent');
   const country = document.getElementById('billing-country');
   const postcode = document.getElementById('billing-postcode');
-  if (!plan) { detailError('Choose a plan.'); return; }
-  if (!consent || !consent.checked) { detailError('Tick the box to agree to the charge after the test finishes.'); return; }
-  btn.disabled = true;
-  const result = await callApi(`/api/experiments/${currentDetail.id}/billing/checkout`, {
-    method: 'POST',
-    headers: authHeaders(),
-    body: JSON.stringify({
-      plan: plan.value,
-      country: country ? country.value : '',
-      postcode: postcode ? postcode.value.trim() : '',
-      consent: true,
-    }),
-  });
-  btn.disabled = false;
-  if (!result.ok) { detailError(result.message); return; }
-  if (result.data.fallback && result.data.mailto) {
-    detailError('The card page could not be opened. Use Request a quote instead.');
-    const slot = document.getElementById('plan-step');
-    if (slot) {
-      const link = document.createElement('p');
-      link.innerHTML = `<a href="${BillingUI.escapeHtml(result.data.mailto)}">Request a quote</a>`;
-      slot.appendChild(link);
-    }
+  if (!plan) {
+    detailError('Choose a plan.');
+    BillingUI.endCardSave(cardSave, btn);
     return;
   }
-  if (result.data.url) window.location.href = result.data.url;
+  if (!consent || !consent.checked) {
+    detailError('Tick the box to agree to the charge after the test finishes.');
+    BillingUI.endCardSave(cardSave, btn);
+    return;
+  }
+  let opened = false;
+  try {
+    const result = await callApi(`/api/experiments/${currentDetail.id}/billing/checkout`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({
+        plan: plan.value,
+        country: country ? country.value : '',
+        postcode: postcode ? postcode.value.trim() : '',
+        consent: true,
+      }),
+    });
+    if (!result.ok) {
+      showCardAttempt(result.message);
+      return;
+    }
+    if (result.data && result.data.fallback && result.data.mailto) {
+      showCardAttempt('The card page could not be opened. Use Request a quote instead.', result.data.mailto);
+      return;
+    }
+    if (result.data && result.data.url) {
+      opened = true;
+      window.location.href = result.data.url;
+    }
+  } finally {
+    if (!opened) BillingUI.endCardSave(cardSave, btn);
+  }
 }
 
 async function updatePlanCard(btn) {

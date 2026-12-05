@@ -147,6 +147,7 @@
         </div>
       </div>
       <p><button type="button" data-action="save-card">Save card</button></p>
+      <div id="billing-card-note" role="alert" hidden></div>
       ${enterprise}
     </section>`;
   }
@@ -194,6 +195,37 @@
     </div>`;
   }
 
+  function cardNoteHtml(message, mailto) {
+    const text = String(message || '').trim();
+    if (!text) return '';
+    const link = mailto
+      ? `<p><a href="${escapeHtml(mailto)}">Request a quote</a></p>`
+      : '';
+    return `<p class="error-msg">${escapeHtml(text)}</p>${link}`;
+  }
+
+  // Assigns the note in one go, so a second failed Save card replaces the
+  // previous message and link instead of adding another.
+  function fillCardNote(note, message, mailto) {
+    if (!note) return;
+    const html = cardNoteHtml(message, mailto);
+    note.innerHTML = html;
+    note.hidden = !html;
+  }
+
+  function beginCardSave(state, button) {
+    if (!state || state.inFlight) return false;
+    if (button && button.disabled) return false;
+    state.inFlight = true;
+    if (button) button.disabled = true;
+    return true;
+  }
+
+  function endCardSave(state, button) {
+    if (state) state.inFlight = false;
+    if (button) button.disabled = false;
+  }
+
   function poundsToPence(value) {
     const text = String(value == null ? '' : value).trim().replace(/£/g, '').replace(/,/g, '');
     if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
@@ -209,6 +241,10 @@
     planStepModel,
     planStepHtml,
     billingTableHtml,
+    cardNoteHtml,
+    fillCardNote,
+    beginCardSave,
+    endCardSave,
     poundsToPence,
     cardCell,
   };
