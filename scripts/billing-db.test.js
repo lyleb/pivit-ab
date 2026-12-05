@@ -77,6 +77,9 @@ function fakeStripe() {
       sessions: {
         create: async (params) => {
           calls.push(['checkout.sessions.create', params]);
+          if (params && Object.prototype.hasOwnProperty.call(params, 'payment_method_types')) {
+            throw new Error('payment_method_types was sent');
+          }
           if (api.failCheckout) {
             api.failCheckout = false;
             const failure = api.failCheckoutError || new Error('stripe down');
@@ -275,7 +278,8 @@ async function main() {
     assert.ok(created);
     assert.strictEqual(created[1].mode, 'setup');
     assert.strictEqual(created[1].currency, 'gbp');
-    assert.deepStrictEqual(created[1].payment_method_types, ['card']);
+    assert.deepStrictEqual(created[1].allowed_payment_method_types, ['card', 'link']);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(created[1], 'payment_method_types'), false);
     assert.deepStrictEqual(created[1].managed_payments, { enabled: false });
     assert.strictEqual(Object.prototype.hasOwnProperty.call(created[1].setup_intent_data, 'usage'), false);
     assert.match(created[1].integration_identifier, /^pivitlab_setup_[a-z]{8}$/);

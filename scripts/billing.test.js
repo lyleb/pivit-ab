@@ -82,7 +82,8 @@ const params = plans.checkoutSessionParams({
 });
 assert.strictEqual(params.mode, 'setup');
 assert.strictEqual(params.currency, 'gbp');
-assert.deepStrictEqual(params.payment_method_types, ['card']);
+assert.deepStrictEqual(params.allowed_payment_method_types, ['card', 'link']);
+assert.strictEqual(Object.prototype.hasOwnProperty.call(params, 'payment_method_types'), false);
 assert.deepStrictEqual(params.managed_payments, { enabled: false });
 assert.strictEqual(Object.prototype.hasOwnProperty.call(params.setup_intent_data, 'usage'), false);
 assert.strictEqual(params.setup_intent_data.description, 'Getting going card for a later charge');

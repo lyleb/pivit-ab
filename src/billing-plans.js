@@ -95,8 +95,10 @@ function integrationIdentifier(bytes) {
 }
 
 // Checkout in setup mode validates the card and does not charge it.
-// Card only: a later off-session invoice does not suit Klarna, Revolut Pay,
-// or Amazon Pay. Link still works on a card Checkout.
+// Card and Link only, via allowed_payment_method_types. API 2026-09-30
+// rejects payment_method_types on Checkout Session create. Klarna, Revolut
+// Pay, and Amazon Pay are left out: a later off-session invoice does not
+// suit them.
 // managed_payments is off on the session. A Dashboard default that leaves
 // Managed Payments on rejects mode=setup.
 // Setup mode already saves the card for off-session use. setup_intent_data
@@ -111,7 +113,7 @@ function checkoutSessionParams({ customerId, experimentId, plan, origin, identif
     cancel_url: `${origin}/index.html?billing=cancel#experiment/${experimentId}`,
     billing_address_collection: 'required',
     customer_update: { address: 'auto' },
-    payment_method_types: ['card'],
+    allowed_payment_method_types: ['card', 'link'],
     managed_payments: { enabled: false },
     metadata: {
       test_id: experimentId,
