@@ -27,6 +27,8 @@ Migration **029** adds the Stripe customer id on the account and the per-test bi
 
 Work in the sandbox first, then repeat in live.
 
+**Managed Payments.** Settings → Managed Payments. Turn the default off, in the sandbox and in live. A default that leaves Managed Payments on rejects Checkout `mode: setup` (`Invalid mode: setup`). The app also sends `managed_payments: { enabled: false }` on each session, so Checkout still opens if that Dashboard default is left on. Turn the default off anyway.
+
 1. **Branding.** Settings → Branding. Name, icon, and colour so Checkout, the Customer Portal, and invoices say pivitlab. Statement descriptor: something the cardholder will recognise, within Stripe’s length limit.
 
 2. **Invoices.** Settings → Billing → Invoices (or Subscriptions and emails, depending on the Dashboard layout).
@@ -83,7 +85,7 @@ Work in the sandbox first, then repeat in live.
 
 The first live test on an account stays free. No card. Demo tests are unchanged.
 
-The next test shows **Plan and card** on the experiment. They choose Getting going (from £119 excl. VAT) or Going places (from £229 excl. VAT), tick the consent line, and enter a billing country and postcode. Checkout is `mode=setup`, currency `gbp`. The card is checked, not charged. The test can go live as soon as the card is on file.
+The next test shows **Plan and card** on the experiment. They choose Getting going (from £119 excl. VAT) or Going places (from £229 excl. VAT), tick the consent line, and enter a billing country and postcode. Checkout is `mode=setup`, currency `gbp`, and card only (`payment_method_types: ['card']`; Link still works on that card Checkout). The card is checked, not charged. Setup mode already saves it for a later off-session invoice. The test can go live as soon as the card is on file.
 
 The charge happens when a platform admin opens **Billing**, confirms the amount (the quoted price is filled in), and chooses **Create invoice**. The invoice is `charge_automatically` with `auto_advance`. The line reads like `Getting going — Homepage headline`. Metadata is `test_id`, `plan`, and `quoted_price` (pounds, excl. VAT, two decimals). The idempotency key is `invoice:{testId}` the first time. After a void, a replacement uses `invoice:{testId}:{previousInvoiceId}` so Stripe does not replay the voided invoice.
 

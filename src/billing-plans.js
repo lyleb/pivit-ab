@@ -95,11 +95,12 @@ function integrationIdentifier(bytes) {
 }
 
 // Checkout in setup mode validates the card and does not charge it.
-// payment_method_types is omitted so Stripe can choose the methods.
-// usage off_session is set on setup_intent_data. stripe-node 23's Checkout
-// types no longer list that field; the caller retries without it and sets
-// usage on the SetupIntent, which is where the current API documents it.
-// setup_credential_usage unscheduled is applied on that SetupIntent update.
+// Card only: a later off-session invoice does not suit Klarna, Revolut Pay,
+// or Amazon Pay. Link still works on a card Checkout.
+// managed_payments is off on the session. A Dashboard default that leaves
+// Managed Payments on rejects mode=setup.
+// Setup mode already saves the card for off-session use. setup_intent_data
+// does not include usage: Stripe rejects that parameter.
 function checkoutSessionParams({ customerId, experimentId, plan, origin, identifier }) {
   return {
     mode: 'setup',
@@ -110,13 +111,14 @@ function checkoutSessionParams({ customerId, experimentId, plan, origin, identif
     cancel_url: `${origin}/index.html?billing=cancel#experiment/${experimentId}`,
     billing_address_collection: 'required',
     customer_update: { address: 'auto' },
+    payment_method_types: ['card'],
+    managed_payments: { enabled: false },
     metadata: {
       test_id: experimentId,
       plan: plan.id,
       quoted_price: quotedPriceMetadata(plan.pricePence),
     },
     setup_intent_data: {
-      usage: 'off_session',
       description: `${plan.name} card for a later charge`,
       metadata: {
         test_id: experimentId,
@@ -126,17 +128,6 @@ function checkoutSessionParams({ customerId, experimentId, plan, origin, identif
     },
     integration_identifier: identifier || integrationIdentifier(),
     expand: ['setup_intent'],
-  };
-}
-
-function setupIntentOffSessionUpdate() {
-  return {
-    usage: 'off_session',
-    payment_method_options: {
-      card: {
-        setup_credential_usage: 'unscheduled',
-      },
-    },
   };
 }
 
@@ -216,7 +207,6 @@ module.exports = {
   cardExpiringSoon,
   integrationIdentifier,
   checkoutSessionParams,
-  setupIntentOffSessionUpdate,
   lineDescription,
   invoiceCreateParams,
   invoiceItemParams,

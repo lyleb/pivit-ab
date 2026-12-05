@@ -77,12 +77,11 @@ function fakeStripe() {
       sessions: {
         create: async (params) => {
           calls.push(['checkout.sessions.create', params]);
-          if (params && Object.prototype.hasOwnProperty.call(params, 'payment_method_types')) {
-            throw new Error('payment_method_types was sent');
-          }
           if (api.failCheckout) {
             api.failCheckout = false;
-            throw new Error('stripe down');
+            const failure = api.failCheckoutError || new Error('stripe down');
+            api.failCheckoutError = null;
+            throw failure;
           }
           return {
             id: 'cs_test',
@@ -276,12 +275,11 @@ async function main() {
     assert.ok(created);
     assert.strictEqual(created[1].mode, 'setup');
     assert.strictEqual(created[1].currency, 'gbp');
-    assert.strictEqual(created[1].setup_intent_data.usage, 'off_session');
-    assert.strictEqual(Object.prototype.hasOwnProperty.call(created[1], 'payment_method_types'), false);
+    assert.deepStrictEqual(created[1].payment_method_types, ['card']);
+    assert.deepStrictEqual(created[1].managed_payments, { enabled: false });
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(created[1].setup_intent_data, 'usage'), false);
     assert.match(created[1].integration_identifier, /^pivitlab_setup_[a-z]{8}$/);
-    const updated = stripe.calls.find((call) => call[0] === 'setupIntents.update');
-    assert.strictEqual(updated[2].payment_method_options.card.setup_credential_usage, 'unscheduled');
-    assert.strictEqual(updated[2].usage, 'off_session');
+    assert.strictEqual(stripe.calls.some((call) => call[0] === 'setupIntents.update'), false);
     const stored = await db.query(
       `SELECT billing_plan, quoted_price_pence, billing_status, billing_country, billing_postcode
        FROM experiments WHERE id = $1`,
@@ -294,12 +292,31 @@ async function main() {
     assert.strictEqual(stored.rows[0].billing_postcode, 'SW1A 1AA');
 
     stripe.failCheckout = true;
-    const stripeDown = await request(ownerServer, 'POST', `/api/experiments/${secondId}/billing/checkout`, {
-      plan: 'getting_going', country: 'GB', postcode: 'SW1A 1AA', consent: true,
+    stripe.failCheckoutError = Object.assign(new Error('Invalid mode: setup. Managed Payments only supports mode: subscription or mode: payment'), {
+      code: 'invalid_request',
+      type: 'invalid_request_error',
     });
+    const logged = [];
+    const originalError = console.error;
+    console.error = (...args) => { logged.push(args); };
+    let stripeDown;
+    try {
+      stripeDown = await request(ownerServer, 'POST', `/api/experiments/${secondId}/billing/checkout`, {
+        plan: 'getting_going', country: 'GB', postcode: 'SW1A 1AA', consent: true,
+      });
+    } finally {
+      console.error = originalError;
+    }
     assert.strictEqual(stripeDown.status, 200, stripeDown.text);
     assert.strictEqual(stripeDown.json.fallback, true);
     assert.ok(decodeURIComponent(stripeDown.json.mailto).includes('Quote request: Getting going (from £119 excl. VAT)'));
+    assert.ok(!stripeDown.text.includes('Managed Payments'));
+    assert.ok(!stripeDown.text.includes('invalid_request'));
+    const checkoutLog = logged.find((args) => args[0] === '[billing] checkout session was not created');
+    assert.ok(checkoutLog);
+    assert.ok(checkoutLog[1].includes('Managed Payments'));
+    assert.strictEqual(checkoutLog[2], 'invalid_request');
+    assert.strictEqual(checkoutLog[3], 'invalid_request_error');
 
     const blocked = await request(ownerServer, 'PATCH', `/api/experiments/${secondId}/status`, { status: 'running' });
     assert.strictEqual(blocked.status, 400, blocked.text);
