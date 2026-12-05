@@ -1485,6 +1485,27 @@
     }[action] || '';
   }
 
+  function canOpenBilling(me) {
+    if (!me || me.superadmin !== true) return false;
+    if (me.view_as && me.view_as.id) return false;
+    return true;
+  }
+
+  function billingDeniedMessage(me) {
+    if (me && me.view_as && me.view_as.id) return 'Stop the support view before you open Billing.';
+    return 'Billing is only for a platform admin.';
+  }
+
+  function billingRoute(hash) {
+    const text = String(hash || '');
+    const q = text.indexOf('?');
+    const base = q === -1 ? text : text.slice(0, q);
+    if (base !== '#billing') return null;
+    const params = new URLSearchParams(q === -1 ? '' : text.slice(q + 1));
+    const test = params.get('test') || '';
+    return { page: 'billing', test };
+  }
+
   function canOpenUsers(me) {
     if (!me || me.superadmin !== true) return false;
     if (me.view_as && me.view_as.id) return false;
@@ -1547,7 +1568,7 @@
     if (base === '#home' || base === '#account' || base === '' || base === '#sites-card') return true;
     if (kind === 'none') return false;
     if (/^#experiment\//i.test(base)) return true;
-    if (auditRoute(base) || teamRoute(base) || usersRoute(base)) return false;
+    if (auditRoute(base) || teamRoute(base) || usersRoute(base) || billingRoute(base)) return false;
     if (base === '#integrations') return false;
     if (kind === 'view' && (base === '#create' || base === '#status')) return false;
     return true;
@@ -2034,7 +2055,7 @@
     const exp = text.match(/^#experiment\/([0-9a-f-]{36})(?:\/|$|\?)/i);
     if (exp) return 'experiment:' + exp[1].toLowerCase();
     const base = text.split('?')[0];
-    if (base === '#audit' || base === '#team' || base === '#users') return base;
+    if (base === '#audit' || base === '#team' || base === '#users' || base === '#billing') return base;
     if (base === '#home' || base === '#create' || base === '#preview' || base === '#status'
       || base === '#integrations' || base === '#signals' || base === '#account') {
       return base;
@@ -2249,6 +2270,9 @@
     peopleAgencyOptions,
     hiddenArchivedCount,
     usersSummary,
+    canOpenBilling,
+    billingDeniedMessage,
+    billingRoute,
     canOpenUsers,
     usersDeniedMessage,
     AGENCY_ARCHIVED_BANNER,

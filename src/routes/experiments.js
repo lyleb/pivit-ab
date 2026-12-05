@@ -62,6 +62,7 @@ const {
 } = require('../editor-context');
 const { validateChanges } = require('../changes');
 const { recordContentRevision } = require('../content-revision');
+const { markFreeTest, liveStartBlock } = require('../billing');
 const router = express.Router();
 
 async function noteDomainWarning(client, accountId, placed) {
@@ -720,6 +721,11 @@ router.post('/', async (req, res) => {
       [name, url_match, pageMatch.type, activation.type === 'element' ? null : element.selector, client_id || null, hosts, accountId, placed.siteId, placed.needsSite, testType.type, planJson, activation.type, activation.value, createdFlags.ga4_enabled, createdFlags.datalayer_events]
     );
     const experiment = expRows[0];
+    if (await markFreeTest(client, accountId, experiment.id, testType.type)) {
+      experiment.billing_plan = 'free';
+      experiment.quoted_price_pence = 0;
+      experiment.billing_status = 'none';
+    }
 
     const { rows: variantRows } = await client.query(
       `INSERT INTO variants (experiment_id, name, traffic_split, changes, goals)
@@ -1431,6 +1437,8 @@ router.patch('/:id/status', async (req, res) => {
         }
       }
       if (existing.status === 'draft') await ensurePlanOnStart(existing);
+      const billingBlock = await liveStartBlock(existing);
+      if (billingBlock) return res.status(400).json({ error: billingBlock });
     }
 
     const { rows } = await db.query(

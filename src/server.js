@@ -37,6 +37,9 @@ const { setupRouter, sitesRouter } = require('./routes/setup');
 const ga4AdminRouter = require('./routes/ga4-admin');
 const agenciesRouter = require('./routes/agencies');
 const webhooksRouter = require('./routes/webhooks');
+const { handleStripeWebhook } = require('./routes/stripe-webhook');
+const billingRouter = require('./routes/billing');
+const billingAdminRouter = require('./routes/billing-admin');
 const { sendOwnerPage } = require('./owner-page');
 const { sendLandingPage } = require('./landing');
 const reviewRouter = require('./routes/review-requests');
@@ -66,6 +69,8 @@ app.use(hstsMiddleware());
 // Access-Control-Allow-Origin. This still permits the snippet on ANY client site,
 // it's just no longer a literal '*' in the response header.
 app.use(cors({ origin: true, credentials: true }));
+// Stripe signs the raw body. This must run before express.json() parses it.
+app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), handleStripeWebhook);
 app.use(express.json());
 app.use(sessionMiddleware);
 app.use(sessionLifetime);
@@ -137,6 +142,8 @@ app.use('/api/sites', sitesRouter);
 app.use('/api/admin', peopleRouter);
 app.use('/api/admin', auditRouter.adminRouter);
 app.use('/api/admin', ga4AdminRouter);
+app.use('/api/admin', billingAdminRouter);
+app.use('/api/experiments', billingRouter);
 app.use('/api/webhooks', webhooksRouter);
 app.use('/api/experiments', conclusionOwnerRouter);
 app.use('/api/experiments', experimentsRouter);

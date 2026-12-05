@@ -1,0 +1,56 @@
+// Pay-after-test billing. Off unless BILLING_ENABLED is explicitly on, and
+// Checkout stays closed until the secret key and the webhook secret are both
+// set. A deploy with the new code and no new variables changes nothing.
+
+const DEFAULT_NOTIFY_EMAIL = 'info@pivitlab.com';
+
+function flagOn(value) {
+  const text = String(value == null ? '' : value).trim().toLowerCase();
+  return text === 'true' || text === '1' || text === 'yes' || text === 'on';
+}
+
+function trimmed(env, name) {
+  return String((env && env[name]) || '').trim();
+}
+
+function billingEnabled(env = process.env) {
+  return flagOn(env && env.BILLING_ENABLED);
+}
+
+function stripeSecret(env = process.env) {
+  return trimmed(env, 'STRIPE_SECRET_KEY');
+}
+
+function publishableKey(env = process.env) {
+  return trimmed(env, 'STRIPE_PUBLISHABLE_KEY');
+}
+
+function webhookSecret(env = process.env) {
+  return trimmed(env, 'STRIPE_WEBHOOK_SECRET');
+}
+
+function vatTaxRateId(env = process.env) {
+  return trimmed(env, 'VAT_TAX_RATE_ID');
+}
+
+function billingNotifyEmail(env = process.env) {
+  return trimmed(env, 'BILLING_NOTIFY_EMAIL') || DEFAULT_NOTIFY_EMAIL;
+}
+
+// Hosted Checkout needs the secret key. The webhook secret is required too,
+// so a saved card is recorded from Stripe rather than from the return page.
+function checkoutReady(env = process.env) {
+  return billingEnabled(env) && !!stripeSecret(env) && !!webhookSecret(env);
+}
+
+module.exports = {
+  DEFAULT_NOTIFY_EMAIL,
+  flagOn,
+  billingEnabled,
+  stripeSecret,
+  publishableKey,
+  webhookSecret,
+  vatTaxRateId,
+  billingNotifyEmail,
+  checkoutReady,
+};
