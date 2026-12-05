@@ -4,6 +4,7 @@ const cors = require('cors');
 const path = require('path');
 const db = require('./db');
 const { migrate } = require('./db/migrate');
+const { reconcileStripeMode } = require('./billing-mode');
 const sessionMiddleware = require('./session');
 const { sessionLifetime } = require('./session-lifetime');
 const { personAccess } = require('./person-state');
@@ -234,6 +235,14 @@ function logAppOrigin() {
 const PORT = process.env.PORT || 3000;
 logAppOrigin();
 runMigrations().then(async () => {
+  // Sandbox Stripe ids are dropped when the secret key's mode changes.
+  // No key leaves the rows alone. A failure here does not stop the server;
+  // the next boot tries again, and a missing customer is replaced on use.
+  try {
+    await reconcileStripeMode();
+  } catch (err) {
+    console.error('[billing] Stripe mode check failed:', err);
+  }
   try {
     const migrated = await backfillExperimentGoals();
     if (migrated) console.log(`Migrated goals for ${migrated} experiment(s).`);

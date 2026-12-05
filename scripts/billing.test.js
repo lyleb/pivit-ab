@@ -2,9 +2,12 @@
 // parameters, the quote fallback copy, card-expiry warnings, and webhook
 // status changes.
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const plans = require('../src/billing-plans');
 const config = require('../src/billing-config');
 const events = require('../src/billing-events');
+const { isMissingStripeCustomer } = require('../src/billing-stripe-error');
 const { originAllowed } = require('../src/csrf');
 const ui = require('../public/billing-ui');
 const admin = require('../public/admin-ui');
@@ -308,6 +311,49 @@ assert.strictEqual(admin.canOpenBilling({ membership: 'owner' }), false);
 assert.strictEqual(admin.billingRoute('#billing?test=abc').test, 'abc');
 assert.strictEqual(admin.billingRoute('#home'), null);
 assert.strictEqual(admin.allowedHash({ site_grants: [{ role: 'editor' }], membership: 'collaborator' }, '#billing'), false);
+
+assert.strictEqual(config.stripeModeFromSecret('rk_test_billing'), 'test');
+assert.strictEqual(config.stripeModeFromSecret(' sk_test_billing '), 'test');
+assert.strictEqual(config.stripeModeFromSecret('rk_live_billing'), 'live');
+assert.strictEqual(config.stripeModeFromSecret('sk_live_billing'), 'live');
+assert.strictEqual(config.stripeModeFromSecret(''), '');
+assert.strictEqual(config.stripeModeFromSecret('pk_live_billing'), '');
+assert.strictEqual(config.stripeModeFromSecret('rk_live'), '');
+assert.strictEqual(config.stripeModeFromSecret('not-a-key'), '');
+
+assert.strictEqual(isMissingStripeCustomer({
+  code: 'resource_missing',
+  message: "No such customer: 'cus_VkrreX9U97yAMH'",
+}), true);
+assert.strictEqual(isMissingStripeCustomer({
+  code: 'resource_missing',
+  param: 'customer',
+  message: 'missing',
+}), true);
+assert.strictEqual(isMissingStripeCustomer({
+  raw: { code: 'resource_missing', message: 'No such customer: cus_x' },
+}), true);
+assert.strictEqual(isMissingStripeCustomer({
+  code: 'resource_missing',
+  message: "No such payment_method: 'pm_x'",
+  param: 'default_payment_method',
+}), false);
+assert.strictEqual(isMissingStripeCustomer({
+  code: 'resource_missing',
+  message: "No such tax rate: 'txr_x'",
+}), false);
+assert.strictEqual(isMissingStripeCustomer({
+  code: 'card_declined',
+  message: 'No such customer',
+}), false);
+assert.strictEqual(isMissingStripeCustomer(null), false);
+
+const serverSrc = fs.readFileSync(path.join(__dirname, '../src/server.js'), 'utf8');
+assert.ok(serverSrc.includes('reconcileStripeMode()'));
+const setupDoc = fs.readFileSync(path.join(__dirname, '../docs/STRIPE_SETUP.md'), 'utf8');
+assert.ok(setupDoc.includes('## Moving from sandbox to live'));
+assert.ok(setupDoc.includes('https://pivitlab.com/api/stripe/webhook'));
+assert.ok(setupDoc.includes('rk_live_'));
 
 restore();
 console.log('billing tests passed');

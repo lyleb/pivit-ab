@@ -7,6 +7,7 @@ const { isUuid } = require('./site-domain');
 const mailer = require('./mailer');
 const { publicAppOrigin } = require('./app-origin');
 const { createStripeClient } = require('./stripe-client');
+const { isMissingStripeCustomer } = require('./billing-stripe-error');
 const {
   billingEnabled,
   stripeSecret,
@@ -231,27 +232,77 @@ async function billingView({ experiment, userName, userEmail, now }) {
   });
 }
 
+const MISSING_CUSTOMER_INVOICE = 'Stripe has no customer for this account. The stored customer was cleared. Save a card on the test again before creating an invoice.';
+const MISSING_CUSTOMER_PORTAL = 'Stripe has no customer for this account. The stored customer was cleared. Save a card again.';
+
+async function clearStoredCustomer(accountId, customerId) {
+  if (!accountId || !customerId) return false;
+  const result = await db.query(
+    `UPDATE accounts SET stripe_customer_id = NULL
+     WHERE id = $1 AND stripe_customer_id = $2`,
+    [accountId, customerId]
+  );
+  return result.rowCount > 0;
+}
+
+async function storeNewCustomer(accountId, customerId) {
+  const updated = await db.query(
+    `UPDATE accounts
+     SET stripe_customer_id = $2
+     WHERE id = $1 AND stripe_customer_id IS NULL
+     RETURNING stripe_customer_id`,
+    [accountId, customerId]
+  );
+  if (updated.rows[0]) return customerId;
+  const current = await db.query(
+    `SELECT stripe_customer_id FROM accounts WHERE id = $1`,
+    [accountId]
+  );
+  return (current.rows[0] && current.rows[0].stripe_customer_id) || customerId;
+}
+
+async function createStripeCustomer(stripe, experiment, profile) {
+  const fields = { metadata: { account_id: experiment.account_id } };
+  if (profile && profile.email) fields.email = profile.email;
+  if (profile && profile.name) fields.name = profile.name;
+  if (profile && profile.country) {
+    fields.address = { country: profile.country, postal_code: profile.postcode };
+  }
+  const customer = await stripe.customers.create(fields);
+  const storedId = await storeNewCustomer(experiment.account_id, customer.id);
+  experiment.stripe_customer_id = storedId;
+  return storedId;
+}
+
+async function dropMissingCustomer(experiment) {
+  const previous = experiment.stripe_customer_id || '';
+  if (previous) {
+    await clearStoredCustomer(experiment.account_id, previous);
+    experiment.stripe_customer_id = null;
+  }
+  return previous;
+}
+
 async function ensureCustomer(stripe, experiment, { email, name, country, postcode }) {
+  const profile = { email, name, country, postcode };
   const address = { country, postal_code: postcode };
   if (experiment.stripe_customer_id) {
-    await stripe.customers.update(experiment.stripe_customer_id, {
-      email: email || undefined,
-      name: name || undefined,
-      address,
-    });
-    return experiment.stripe_customer_id;
+    try {
+      await stripe.customers.update(experiment.stripe_customer_id, {
+        email: email || undefined,
+        name: name || undefined,
+        address,
+      });
+      return experiment.stripe_customer_id;
+    } catch (err) {
+      if (!isMissingStripeCustomer(err)) throw err;
+      const previous = await dropMissingCustomer(experiment);
+      const created = await createStripeCustomer(stripe, experiment, profile);
+      console.log(`[billing] Stripe customer ${previous} is missing; cleared the stored id and created ${created}.`);
+      return created;
+    }
   }
-  const customer = await stripe.customers.create({
-    email: email || undefined,
-    name: name || undefined,
-    address,
-    metadata: { account_id: experiment.account_id },
-  });
-  await db.query(
-    `UPDATE accounts SET stripe_customer_id = $2 WHERE id = $1 AND stripe_customer_id IS NULL`,
-    [experiment.account_id, customer.id]
-  );
-  return customer.id;
+  return createStripeCustomer(stripe, experiment, profile);
 }
 
 function logStripeFailure(label, err) {
@@ -328,18 +379,25 @@ async function portalSession(experiment) {
   const stripe = stripeClient();
   if (!stripe) return { ok: false, status: 400, error: 'Card updates are not switched on yet.' };
   const returnUrl = `${origin()}/index.html#experiment/${experiment.id}`;
-  const session = await stripe.billingPortal.sessions.create({
-    customer: experiment.stripe_customer_id,
-    return_url: returnUrl,
-    flow_data: {
-      type: 'payment_method_update',
-      after_completion: {
-        type: 'redirect',
-        redirect: { return_url: returnUrl },
+  try {
+    const session = await stripe.billingPortal.sessions.create({
+      customer: experiment.stripe_customer_id,
+      return_url: returnUrl,
+      flow_data: {
+        type: 'payment_method_update',
+        after_completion: {
+          type: 'redirect',
+          redirect: { return_url: returnUrl },
+        },
       },
-    },
-  });
-  return { ok: true, url: session.url };
+    });
+    return { ok: true, url: session.url };
+  } catch (err) {
+    if (!isMissingStripeCustomer(err)) throw err;
+    const previous = await dropMissingCustomer(experiment);
+    console.log(`[billing] Stripe customer ${previous} is missing; cleared the stored id.`);
+    return { ok: false, status: 400, error: MISSING_CUSTOMER_PORTAL };
+  }
 }
 
 function statusLabel(status) {
@@ -411,31 +469,39 @@ async function createTestInvoice({ experiment, amountPence }) {
   const description = lineDescription(planName(experiment.billing_plan) || 'Test', experiment.name);
   const taxRate = vatTaxRateId();
   const idempotencyKey = invoiceIdempotencyKey(experiment);
-  const invoice = await stripe.invoices.create(
-    invoiceCreateParams({
-      customerId: experiment.stripe_customer_id,
-      paymentMethodId: experiment.stripe_payment_method_id,
-      experiment,
-      taxRateId: taxRate,
-    }),
-    { idempotencyKey }
-  );
-  if (!invoice || !invoice.id) return { ok: false, status: 502, error: 'Stripe did not return an invoice.' };
-  if (invoice.status === 'draft') {
-    await stripe.invoiceItems.create(
-      invoiceItemParams({
+  let finalInvoice;
+  try {
+    const invoice = await stripe.invoices.create(
+      invoiceCreateParams({
         customerId: experiment.stripe_customer_id,
-        invoiceId: invoice.id,
-        amountPence: amount.amount,
-        description,
+        paymentMethodId: experiment.stripe_payment_method_id,
         experiment,
+        taxRateId: taxRate,
       }),
-      { idempotencyKey: `invoice-item:${experiment.id}:${invoice.id}` }
+      { idempotencyKey }
     );
+    if (!invoice || !invoice.id) return { ok: false, status: 502, error: 'Stripe did not return an invoice.' };
+    if (invoice.status === 'draft') {
+      await stripe.invoiceItems.create(
+        invoiceItemParams({
+          customerId: experiment.stripe_customer_id,
+          invoiceId: invoice.id,
+          amountPence: amount.amount,
+          description,
+          experiment,
+        }),
+        { idempotencyKey: `invoice-item:${experiment.id}:${invoice.id}` }
+      );
+    }
+    finalInvoice = invoice.status === 'draft'
+      ? await stripe.invoices.finalizeInvoice(invoice.id)
+      : invoice;
+  } catch (err) {
+    if (!isMissingStripeCustomer(err)) throw err;
+    const previous = await dropMissingCustomer(experiment);
+    console.log(`[billing] Stripe customer ${previous} is missing; cleared the stored id.`);
+    return { ok: false, status: 400, error: MISSING_CUSTOMER_INVOICE };
   }
-  const finalInvoice = invoice.status === 'draft'
-    ? await stripe.invoices.finalizeInvoice(invoice.id)
-    : invoice;
   await db.query(
     `UPDATE experiments
      SET stripe_invoice_id = $2,
@@ -699,25 +765,45 @@ async function freshCheckoutUrl(experiment) {
   if (!checkoutReady() || !isPaidPlan(experiment.billing_plan)) return '';
   const stripe = stripeClient();
   if (!stripe || !experiment.stripe_customer_id) return '';
-  try {
-    const plan = planById(experiment.billing_plan);
-    const params = checkoutSessionParams({
-      customerId: experiment.stripe_customer_id,
-      experimentId: experiment.id,
-      plan,
-      origin: origin(),
-    });
-    rejectRemovedCheckoutParams(params);
-    const session = await stripe.checkout.sessions.create(params);
-    await db.query(
-      `UPDATE experiments SET checkout_session_id = $2, billing_status = 'awaiting_card' WHERE id = $1 AND billing_status IN ('none', 'awaiting_card')`,
-      [experiment.id, session.id]
-    );
-    return session.url || '';
-  } catch (err) {
-    logStripeFailure('[billing] replacement card link was not created', err);
-    return '';
+  const plan = planById(experiment.billing_plan);
+  let customerId = experiment.stripe_customer_id;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const params = checkoutSessionParams({
+        customerId,
+        experimentId: experiment.id,
+        plan,
+        origin: origin(),
+      });
+      rejectRemovedCheckoutParams(params);
+      const session = await stripe.checkout.sessions.create(params);
+      await db.query(
+        `UPDATE experiments SET checkout_session_id = $2, billing_status = 'awaiting_card' WHERE id = $1 AND billing_status IN ('none', 'awaiting_card')`,
+        [experiment.id, session.id]
+      );
+      return session.url || '';
+    } catch (err) {
+      if (attempt === 0 && isMissingStripeCustomer(err)) {
+        try {
+          const previous = await dropMissingCustomer(experiment);
+          customerId = await createStripeCustomer(stripe, experiment, {
+            email: experiment.billing_contact_email || '',
+            name: experiment.account_name || '',
+            country: experiment.billing_country || '',
+            postcode: experiment.billing_postcode || '',
+          });
+          console.log(`[billing] Stripe customer ${previous} is missing; cleared the stored id and created ${customerId}.`);
+          continue;
+        } catch (createErr) {
+          logStripeFailure('[billing] replacement card link was not created', createErr);
+          return '';
+        }
+      }
+      logStripeFailure('[billing] replacement card link was not created', err);
+      return '';
+    }
   }
+  return '';
 }
 
 async function runStripeActions(stripe, actions) {
