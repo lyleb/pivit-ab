@@ -120,7 +120,7 @@ assert.ok(landingFile.includes('https://heclr.com'));
 assert.ok(landingFile.includes('Built by'));
 assert.ok(landingFile.includes('href="/privacy"'));
 assert.ok(landingFile.includes('href="/terms"'));
-assert.ok(landingFile.includes('Request access: <a href="mailto:info@pivitlab.com">email info@pivitlab.com</a>'));
+assert.ok(landingFile.includes('Request access: Email <a href="mailto:info@pivitlab.com">info@pivitlab.com</a>'));
 assert.ok(fs.existsSync(path.join(__dirname, '../public/assets/og-pivitlab.png')));
 assert.ok(!fs.existsSync(path.join(__dirname, '../public/privacy.html')));
 assert.ok(!fs.existsSync(path.join(__dirname, '../public/legal.html')));
@@ -218,7 +218,7 @@ function get(port, urlPath, headers) {
     assert.ok(!home.body.includes('noindex'));
     assert.ok(home.body.includes('<link rel="canonical" href="http://127.0.0.1:3000/">'));
     assert.ok(home.body.includes('A/B testing without the <span class="accent">enterprise baggage</span>.'));
-    assert.ok(home.body.includes('Request access: <a href="mailto:info@pivitlab.com">email info@pivitlab.com</a>'));
+    assert.ok(home.body.includes('Request access: Email <a href="mailto:info@pivitlab.com">info@pivitlab.com</a>'));
     assert.ok(!home.body.includes('id="req-form"'));
     assert.strictEqual(home.headers['cache-control'], 'private, no-store');
     assert.ok(home.body.includes('id="invite-card"') === false);
