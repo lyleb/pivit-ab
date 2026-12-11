@@ -99,14 +99,44 @@ function fakeStripe() {
         calls.push(['setupIntents.update', id, params]);
         return { id };
       },
-      retrieve: async (id) => ({ id, payment_method: 'pm_test' }),
+      retrieve: async (id, params) => {
+        calls.push(['setupIntents.retrieve', id, params]);
+        if (id === 'seti_thin' && api.cardOnAttempt) {
+          return {
+            id,
+            payment_method: { id: 'pm_thin', customer: 'cus_test' },
+            latest_attempt: {
+              payment_method_details: {
+                type: 'card',
+                card: { brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2028 },
+              },
+            },
+          };
+        }
+        if (id === 'seti_late') {
+          if (!api.lateCard) return { id, payment_method: 'pm_late' };
+          return {
+            id,
+            payment_method: {
+              id: 'pm_late',
+              customer: 'cus_test',
+              card: { brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2029 },
+            },
+          };
+        }
+        return { id, payment_method: 'pm_test' };
+      },
     },
     paymentMethods: {
-      retrieve: async (id) => ({
-        id,
-        customer: 'cus_test',
-        card: { brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2030 },
-      }),
+      retrieve: async (id) => {
+        calls.push(['paymentMethods.retrieve', id]);
+        if (id === 'pm_thin' || id === 'pm_late') return { id, customer: 'cus_test' };
+        return {
+          id,
+          customer: 'cus_test',
+          card: { brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2030 },
+        };
+      },
       detach: async (id) => {
         calls.push(['paymentMethods.detach', id]);
         return { id };
@@ -130,6 +160,17 @@ function fakeStripe() {
       create: async (params, opts) => {
         calls.push(['invoiceItems.create', params, opts]);
         return { id: 'ii_test' };
+      },
+    },
+    invoicePayments: {
+      list: async (params) => {
+        calls.push(['invoicePayments.list', params]);
+        const paymentIntent = params && params.payment && params.payment.payment_intent;
+        if (paymentIntent === 'pi_test') {
+          return { data: [{ id: 'inpay_test', invoice: 'in_test' }] };
+        }
+        if (api.failInvoiceLookup) throw new Error('invoice payments unavailable');
+        return { data: [] };
       },
     },
     billingPortal: {
@@ -208,7 +249,12 @@ async function main() {
   try {
     const applied = await migrate();
     assert.ok(applied.includes('029'));
+    assert.ok(applied.includes('030'));
+    assert.ok(applied.includes('031'));
     assert.deepStrictEqual(await migrate(), []);
+    const invoiceCol = await column(db, 'billing_adjustments', 'invoice_id');
+    assert.strictEqual(invoiceCol.data_type, 'text');
+    assert.strictEqual(invoiceCol.is_nullable, 'YES');
     const status = await column(db, 'experiments', 'billing_status');
     assert.strictEqual(status.udt_name, 'billing_status');
     assert.ok(String(status.column_default).includes('none'));
@@ -379,7 +425,10 @@ async function main() {
     assert.strictEqual(sent.filter((message) => message.subject === 'Card saved for Getting going').length, 1);
     const note = sent.find((message) => message.subject === 'Card saved for Getting going');
     assert.ok(note.text.includes('North Ltd'));
-    assert.ok(note.text.includes('4242'));
+    assert.ok(note.text.includes('Visa ending 4242, expires 12/2030'));
+    const setupRetrieve = stripe.calls.find((call) => call[0] === 'setupIntents.retrieve');
+    assert.deepStrictEqual(setupRetrieve[2].expand, ['payment_method', 'latest_attempt']);
+    assert.ok(stripe.calls.some((call) => call[0] === 'paymentMethods.retrieve' && call[1] === 'pm_test'));
     assert.ok(note.text.includes('#billing?test='));
     assert.strictEqual(note.to, 'lyle@pivitlab.test');
 
@@ -485,9 +534,11 @@ async function main() {
       'stripe-signature': 'good',
     });
     assert.strictEqual(recorded.status, 200, recorded.text);
-    const adjustment = await db.query(`SELECT kind, stripe_id, amount_pence FROM billing_adjustments`);
+    const adjustment = await db.query(`SELECT kind, stripe_id, amount_pence, invoice_id, experiment_id FROM billing_adjustments`);
     assert.strictEqual(adjustment.rows[0].kind, 'refund');
     assert.strictEqual(adjustment.rows[0].stripe_id, 'ch_refund');
+    assert.strictEqual(adjustment.rows[0].invoice_id, 'in_test');
+    assert.strictEqual(adjustment.rows[0].experiment_id, secondId);
     const again = await request(webhookServer, 'POST', '/api/stripe/webhook', Buffer.from(JSON.stringify(refundEvent)), {
       'content-type': 'application/json',
       'stripe-signature': 'good',
@@ -495,6 +546,173 @@ async function main() {
     assert.strictEqual(again.json.duplicate, true);
     const count = await db.query(`SELECT COUNT(*)::int AS n FROM billing_adjustments`);
     assert.strictEqual(count.rows[0].n, 1);
+
+    const thin = await db.query(
+      `INSERT INTO experiments (name, url_match, status, allowed_hosts, account_id, test_type, billing_plan, quoted_price_pence, billing_status)
+       VALUES ('Thin card', '/thin', 'paused', ARRAY['shop.example'], $1, 'live', 'getting_going', 11900, 'awaiting_card')
+       RETURNING id`,
+      [northId]
+    );
+    const thinId = thin.rows[0].id;
+    stripe.cardOnAttempt = true;
+    const thinEvent = {
+      id: 'evt_thin',
+      type: 'checkout.session.completed',
+      data: {
+        object: {
+          id: 'cs_thin',
+          mode: 'setup',
+          payment_status: 'no_payment_required',
+          setup_intent: 'seti_thin',
+          metadata: { test_id: thinId },
+          client_reference_id: thinId,
+        },
+      },
+    };
+    const thinSaved = await request(webhookServer, 'POST', '/api/stripe/webhook', Buffer.from(JSON.stringify(thinEvent)), {
+      'content-type': 'application/json',
+      'stripe-signature': 'good',
+    });
+    assert.strictEqual(thinSaved.status, 200, thinSaved.text);
+    const thinRow = await db.query(
+      `SELECT card_last4, card_exp_year, stripe_payment_method_id FROM experiments WHERE id = $1`,
+      [thinId]
+    );
+    assert.strictEqual(thinRow.rows[0].card_last4, '4242');
+    assert.strictEqual(thinRow.rows[0].card_exp_year, 2028);
+    assert.strictEqual(thinRow.rows[0].stripe_payment_method_id, 'pm_thin');
+    const thinNote = sent.find((message) => message.text && message.text.includes('expires 12/2028'));
+    assert.ok(thinNote);
+    assert.ok(thinNote.text.includes('Visa ending 4242, expires 12/2028'));
+
+    const late = await db.query(
+      `INSERT INTO experiments (name, url_match, status, allowed_hosts, account_id, test_type, billing_plan, quoted_price_pence, billing_status)
+       VALUES ('Late card', '/late', 'paused', ARRAY['shop.example'], $1, 'live', 'getting_going', 11900, 'awaiting_card')
+       RETURNING id`,
+      [northId]
+    );
+    const lateId = late.rows[0].id;
+    stripe.cardOnAttempt = false;
+    stripe.lateCard = false;
+    const earlyEvent = {
+      id: 'evt_late_checkout',
+      type: 'checkout.session.completed',
+      data: {
+        object: {
+          id: 'cs_late',
+          mode: 'setup',
+          payment_status: 'no_payment_required',
+          setup_intent: 'seti_late',
+          metadata: { test_id: lateId },
+          client_reference_id: lateId,
+        },
+      },
+    };
+    const earlySaved = await request(webhookServer, 'POST', '/api/stripe/webhook', Buffer.from(JSON.stringify(earlyEvent)), {
+      'content-type': 'application/json',
+      'stripe-signature': 'good',
+    });
+    assert.strictEqual(earlySaved.status, 200, earlySaved.text);
+    const earlyRow = await db.query(
+      `SELECT card_last4, stripe_payment_method_id, billing_notified_at FROM experiments WHERE id = $1`,
+      [lateId]
+    );
+    assert.strictEqual(earlyRow.rows[0].stripe_payment_method_id, 'pm_late');
+    assert.strictEqual(earlyRow.rows[0].card_last4, null);
+    assert.strictEqual(earlyRow.rows[0].billing_notified_at, null);
+    assert.ok(!sent.some((message) => message.text && message.text.includes('expires 12/2029')));
+    stripe.lateCard = true;
+    const lateEvent = {
+      id: 'evt_late_setup',
+      type: 'setup_intent.succeeded',
+      data: {
+        object: {
+          id: 'seti_late',
+          payment_method: 'pm_late',
+          metadata: { test_id: lateId },
+        },
+      },
+    };
+    const lateSaved = await request(webhookServer, 'POST', '/api/stripe/webhook', Buffer.from(JSON.stringify(lateEvent)), {
+      'content-type': 'application/json',
+      'stripe-signature': 'good',
+    });
+    assert.strictEqual(lateSaved.status, 200, lateSaved.text);
+    const lateRow = await db.query(
+      `SELECT card_brand, card_last4, card_exp_month, card_exp_year, billing_notified_at FROM experiments WHERE id = $1`,
+      [lateId]
+    );
+    assert.strictEqual(lateRow.rows[0].card_brand, 'visa');
+    assert.strictEqual(lateRow.rows[0].card_last4, '4242');
+    assert.strictEqual(lateRow.rows[0].card_exp_month, 12);
+    assert.strictEqual(lateRow.rows[0].card_exp_year, 2029);
+    assert.ok(lateRow.rows[0].billing_notified_at);
+    const lateNotes = sent.filter((message) => message.text && message.text.includes('expires 12/2029'));
+    assert.strictEqual(lateNotes.length, 1);
+    assert.ok(lateNotes[0].text.includes('Visa ending 4242, expires 12/2029'));
+    assert.strictEqual(lateNotes[0].subject, 'Card saved for Getting going');
+    const lateAgain = await request(webhookServer, 'POST', '/api/stripe/webhook', Buffer.from(JSON.stringify({
+      id: 'evt_late_checkout_again',
+      type: 'checkout.session.completed',
+      data: { object: earlyEvent.data.object },
+    })), {
+      'content-type': 'application/json',
+      'stripe-signature': 'good',
+    });
+    assert.strictEqual(lateAgain.status, 200, lateAgain.text);
+    assert.strictEqual(sent.filter((message) => message.text && message.text.includes('expires 12/2029')).length, 1);
+
+    const byIntent = {
+      id: 'evt_refund_pi',
+      type: 'charge.refunded',
+      data: { object: { id: 'ch_refund_pi', amount_refunded: 500, currency: 'gbp', payment_intent: 'pi_test' } },
+    };
+    const linked = await request(webhookServer, 'POST', '/api/stripe/webhook', Buffer.from(JSON.stringify(byIntent)), {
+      'content-type': 'application/json',
+      'stripe-signature': 'good',
+    });
+    assert.strictEqual(linked.status, 200, linked.text);
+    const paymentLookup = stripe.calls.find((call) => call[0] === 'invoicePayments.list');
+    assert.strictEqual(paymentLookup[1].payment.type, 'payment_intent');
+    assert.strictEqual(paymentLookup[1].payment.payment_intent, 'pi_test');
+    const linkedRow = await db.query(
+      `SELECT invoice_id, experiment_id FROM billing_adjustments WHERE stripe_id = 'ch_refund_pi'`
+    );
+    assert.strictEqual(linkedRow.rows[0].invoice_id, 'in_test');
+    assert.strictEqual(linkedRow.rows[0].experiment_id, secondId);
+
+    const unmatched = {
+      id: 'evt_refund_none',
+      type: 'charge.refunded',
+      data: { object: { id: 'ch_refund_none', amount_refunded: 50, currency: 'gbp', payment_intent: 'pi_missing' } },
+    };
+    const kept = await request(webhookServer, 'POST', '/api/stripe/webhook', Buffer.from(JSON.stringify(unmatched)), {
+      'content-type': 'application/json',
+      'stripe-signature': 'good',
+    });
+    assert.strictEqual(kept.status, 200, kept.text);
+    const keptRow = await db.query(
+      `SELECT invoice_id, experiment_id FROM billing_adjustments WHERE stripe_id = 'ch_refund_none'`
+    );
+    assert.strictEqual(keptRow.rows[0].invoice_id, null);
+    assert.strictEqual(keptRow.rows[0].experiment_id, null);
+
+    stripe.failInvoiceLookup = true;
+    const brokenLookup = {
+      id: 'evt_refund_down',
+      type: 'charge.refunded',
+      data: { object: { id: 'ch_refund_down', amount_refunded: 25, currency: 'gbp', payment_intent: 'pi_down' } },
+    };
+    const stillRecorded = await request(webhookServer, 'POST', '/api/stripe/webhook', Buffer.from(JSON.stringify(brokenLookup)), {
+      'content-type': 'application/json',
+      'stripe-signature': 'good',
+    });
+    assert.strictEqual(stillRecorded.status, 200, stillRecorded.text);
+    const downRow = await db.query(
+      `SELECT invoice_id, experiment_id FROM billing_adjustments WHERE stripe_id = 'ch_refund_down'`
+    );
+    assert.strictEqual(downRow.rows[0].invoice_id, null);
+    assert.strictEqual(downRow.rows[0].experiment_id, null);
 
     console.log('billing db tests passed');
   } finally {

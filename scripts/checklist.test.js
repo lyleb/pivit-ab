@@ -206,6 +206,8 @@ assert.ok(!dashboard.includes('list.hidden = show'));
 assert.ok(!dashboard.includes('id="step-check"'));
 
 const css = fs.readFileSync(path.join(__dirname, '../public/assets/pivit.css'), 'utf8');
+assert.ok(css.includes('.card:not([hidden]) ~ .card:not([hidden]) { margin-top: 14px; }'));
+assert.ok(!css.includes('.card + .card'));
 assert.ok(css.includes('.first-run-bar'));
 assert.ok(/\.first-run-bar\s*\{[^}]*height:\s*3px/.test(css));
 assert.ok(css.includes('.first-run-steps li.is-future .first-run-title'));

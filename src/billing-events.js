@@ -32,6 +32,16 @@ function cardFields(paymentMethod) {
   };
 }
 
+function cardLine(card) {
+  if (!card || !card.last4) return '';
+  const raw = String(card.brand || 'card');
+  const brand = raw.charAt(0).toUpperCase() + raw.slice(1);
+  const month = Number(card.exp_month);
+  const year = Number(card.exp_year);
+  const exp = Number.isInteger(month) && Number.isInteger(year) ? `, expires ${month}/${year}` : '';
+  return `${brand} ending ${card.last4}${exp}`;
+}
+
 function alreadyNotified(experiment, paymentMethodIdValue) {
   return !!(
     experiment
@@ -61,9 +71,9 @@ function saveCard(experiment, paymentMethod, now) {
       paymentMethodId: fields.stripe_payment_method_id,
     });
   }
-  const emails = alreadyNotified(experiment, fields.stripe_payment_method_id)
-    ? []
-    : [{ kind: 'card_saved' }];
+  const emails = fields.card_last4 && !alreadyNotified(experiment, fields.stripe_payment_method_id)
+    ? [{ kind: 'card_saved' }]
+    : [];
   if (emails.length) patch.billing_notified_at = iso(now);
   return { patch, actions, emails };
 }
@@ -197,5 +207,6 @@ module.exports = {
   testIdFrom,
   paymentMethodId,
   cardFields,
+  cardLine,
   applyBillingEvent,
 };

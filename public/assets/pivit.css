@@ -54,7 +54,9 @@ h3 { font-size: 0.95em; margin: 0 0 8px; }
   padding: 20px 22px;
   min-width: 0;
 }
-.card + .card { margin-top: 14px; }
+/* Stacked panels keep 14px between them. A hidden sibling is not a neighbour,
+   so the checklist (and the phone note beside it) does not close the gap. */
+.card:not([hidden]) ~ .card:not([hidden]) { margin-top: 14px; }
 .hint { color: var(--text-muted); font-size: 0.85em; }
 .mono { font-family: "SF Mono", Menlo, monospace; font-size: 0.84em; color: var(--text-muted); overflow-wrap: anywhere; }
 .kicker { font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); font-weight: 700; }

@@ -126,7 +126,7 @@ assert.ok(index.includes('id="wizard-type"'));
 assert.ok(index.includes('value="demo">Demo</option>'));
 assert.ok(index.includes('UI.demoBadgeHtml()'));
 assert.ok(index.includes('This demo test counts test traffic only'));
-assert.ok(index.includes('href="/assets/pivit.css?v=10"'));
+assert.ok(index.includes('href="/assets/pivit.css?v=11"'));
 const demoCopyAt = index.indexOf('This demo test counts test traffic only');
 assert.ok(demoCopyAt > 0);
 assert.ok(!index.slice(demoCopyAt, demoCopyAt + 400).includes('not the verdict'));

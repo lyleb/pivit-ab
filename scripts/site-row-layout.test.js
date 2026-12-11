@@ -244,6 +244,28 @@ async function setWidth(cdp, sessionId, width) {
   await evaluate(cdp, sessionId, `new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
 }
 
+async function shootPanels(cdp, sessionId, file) {
+  const box = await evaluate(cdp, sessionId, `(() => {
+    const topEl = document.getElementById('home-list-card');
+    topEl.scrollIntoView({ block: 'start' });
+    const top = topEl.getBoundingClientRect();
+    const bottom = document.getElementById('sites-card').getBoundingClientRect();
+    return {
+      x: 0,
+      y: Math.max(0, top.y + window.scrollY - 12),
+      w: window.innerWidth,
+      h: Math.max(1, bottom.bottom - top.top + 24),
+    };
+  })()`);
+  const shot = await cdp.send('Page.captureScreenshot', {
+    format: 'png',
+    captureBeyondViewport: true,
+    clip: { x: box.x, y: box.y, width: box.w, height: box.h, scale: 1 },
+  }, sessionId);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, Buffer.from(shot.data, 'base64'));
+}
+
 async function shootCard(cdp, sessionId, file) {
   const box = await evaluate(cdp, sessionId, `(() => {
     const card = document.getElementById('sites-card');
@@ -300,6 +322,37 @@ function assertPhone(width, data) {
   const longName = data.rows.find((row) => row.name.text.includes('very-long-hostname'));
   assert.ok(longName, 'long domain row');
   assert.ok(longName.name.h > longName.status.h, 'long domain did not wrap');
+}
+
+const PANEL_GAP = `(() => {
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return { top: r.top, bottom: r.bottom, display: style.display, hidden: !!el.hidden, marginTop: style.marginTop };
+  };
+  const experiments = box(document.getElementById('home-list-card'));
+  const checklist = box(document.getElementById('first-run'));
+  const note = box(document.getElementById('first-run-phone'));
+  const sites = box(document.getElementById('sites-card'));
+  return {
+    innerWidth: window.innerWidth,
+    experimentsToSites: sites.top - experiments.bottom,
+    sitesMargin: sites.marginTop,
+    checklistDisplay: checklist.display,
+    checklistHidden: checklist.hidden,
+    experimentsToChecklist: checklist.display === 'none' ? null : checklist.top - experiments.bottom,
+    checklistToSites: checklist.display === 'none' ? null : sites.top - checklist.bottom,
+    noteDisplay: note.display,
+    noteBetween: note.display !== 'none' && note.top >= experiments.bottom - 1 && sites.top >= note.bottom - 1,
+  };
+})()`;
+
+function assertHiddenChecklistGap(width, gap) {
+  assert.strictEqual(gap.checklistHidden, true, width + ' checklist');
+  assert.strictEqual(gap.checklistDisplay, 'none', width + ' checklist display');
+  assert.strictEqual(gap.noteDisplay, 'none', width + ' phone note');
+  assert.strictEqual(gap.sitesMargin, '14px', width + ' sites margin');
+  assert.ok(Math.abs(gap.experimentsToSites - 14) <= 1, width + ' experiments-to-sites gap ' + gap.experimentsToSites);
 }
 
 function assertDesktop(width, data) {
@@ -366,18 +419,48 @@ async function main() {
     assert.ok(count >= 4, 'sites did not render');
 
     const artifacts = '/opt/cursor/artifacts';
-    for (const width of [390, 412]) {
+    for (const width of [390, 412, 720]) {
       await setWidth(cdp, sessionId, width);
       await evaluate(cdp, sessionId, `location.hash = '#sites'`);
       const data = await evaluate(cdp, sessionId, MEASURE);
       assertPhone(width, data);
-      if (fs.existsSync(artifacts)) await shootCard(cdp, sessionId, path.join(artifacts, `sites-list-${width}-after.png`));
+      assertHiddenChecklistGap(width, await evaluate(cdp, sessionId, PANEL_GAP));
+      if (fs.existsSync(artifacts) && (width === 412 || width === 720)) {
+        await shootCard(cdp, sessionId, path.join(artifacts, `sites-list-${width}-after.png`));
+        await shootPanels(cdp, sessionId, path.join(artifacts, `home-panels-${width}.png`));
+      }
     }
     for (const width of [721, 1100]) {
       await setWidth(cdp, sessionId, width);
+      await evaluate(cdp, sessionId, `location.hash = '#sites'`);
       const data = await evaluate(cdp, sessionId, MEASURE);
       assertDesktop(width, data);
+      assertHiddenChecklistGap(width, await evaluate(cdp, sessionId, PANEL_GAP));
+      if (fs.existsSync(artifacts) && width === 1100) {
+        await shootPanels(cdp, sessionId, path.join(artifacts, 'home-panels-1100.png'));
+      }
     }
+    await setWidth(cdp, sessionId, 1100);
+    await evaluate(cdp, sessionId, `document.getElementById('first-run').hidden = false`);
+    const openChecklist = await evaluate(cdp, sessionId, PANEL_GAP);
+    assert.strictEqual(openChecklist.checklistDisplay, 'block');
+    assert.ok(Math.abs(openChecklist.experimentsToChecklist - 14) <= 1, 'checklist gap ' + openChecklist.experimentsToChecklist);
+    assert.ok(Math.abs(openChecklist.checklistToSites - 14) <= 1, 'sites after checklist ' + openChecklist.checklistToSites);
+    if (fs.existsSync(artifacts)) {
+      await shootPanels(cdp, sessionId, path.join(artifacts, 'home-panels-1100-checklist.png'));
+    }
+    await evaluate(cdp, sessionId, `document.getElementById('first-run').hidden = true`);
+    await setWidth(cdp, sessionId, 720);
+    await evaluate(cdp, sessionId, `document.getElementById('first-run').hidden = false`);
+    const phoneChecklist = await evaluate(cdp, sessionId, PANEL_GAP);
+    assert.strictEqual(phoneChecklist.checklistDisplay, 'none');
+    assert.strictEqual(phoneChecklist.noteDisplay, 'flex');
+    assert.strictEqual(phoneChecklist.noteBetween, true);
+    assert.ok(phoneChecklist.experimentsToSites > 14, '720 note gap ' + phoneChecklist.experimentsToSites);
+    if (fs.existsSync(artifacts)) {
+      await shootPanels(cdp, sessionId, path.join(artifacts, 'home-panels-720-note.png'));
+    }
+    await evaluate(cdp, sessionId, `document.getElementById('first-run').hidden = true`);
 
     await setWidth(cdp, sessionId, 412);
     for (const [hash, pageId] of [['#integrations', 'page-integrations'], ['#team', 'page-team'], ['#users', 'page-users']]) {
