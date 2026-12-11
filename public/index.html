@@ -3762,9 +3762,26 @@ const MEMBER_WRITE_ACTIONS = new Set([
   'save-plan', 'reveal-early', 'adopt-plan', 'conclusion-generate', 'conclusion-release',
 ]);
 
+function rootInWizard(root) {
+  if (!root || typeof root.closest !== 'function') return false;
+  return !!root.closest('#page-create');
+}
+
+function wizardSiteId() {
+  return wizard.siteId || wizardResolvedSiteId();
+}
+
+// The wizard's plan, variants and goals are not currentDetail. An editor
+// saving a test on their site must keep those controls. A viewer does not.
+function editingForControls(root) {
+  if (agencyCanChange()) return true;
+  if (rootInWizard(root)) return UI.canEditWizard(sessionMe, wizardSiteId());
+  return canEditExperiment(currentDetail);
+}
+
 function stripMemberControls(root) {
   if (agencyCanChange()) return;
-  const editing = canEditExperiment(currentDetail);
+  const editing = editingForControls(root);
   const scope = root && root.querySelectorAll ? root : document;
   scope.querySelectorAll('[data-action]').forEach((btn) => {
     const action = btn.getAttribute('data-action');
@@ -7215,7 +7232,18 @@ async function renderWizard() {
       reviewMismatch.scrollIntoView({ block: 'nearest' });
     }
   }
+  lockWizardWrites();
   fillInstallSnippets();
+}
+
+function lockWizardWrites() {
+  if (agencyCanChange()) return;
+  if (UI.canEditWizard(sessionMe, wizardSiteId())) return;
+  ['wizard-step-2', 'wizard-step-3', 'wizard-step-5'].forEach((id) => {
+    const step = document.getElementById(id);
+    if (!step) return;
+    step.querySelectorAll('input, select, textarea, button').forEach((el) => { el.disabled = true; });
+  });
 }
 
 function renderWizardVariants() {

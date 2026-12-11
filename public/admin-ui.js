@@ -1582,6 +1582,16 @@
     ));
   }
 
+  // The create-test wizard is not the experiment open on the detail page.
+  // Editing follows the site the wizard is saving. With no site yet, an
+  // editor can still fill the steps. A viewer stays read-only.
+  function canEditWizard(me, siteId) {
+    if (canChangeAgency(me)) return true;
+    const id = siteId == null ? '' : String(siteId).trim();
+    if (id) return canEditSite(me, id);
+    return collaboratorKind(me) === 'edit';
+  }
+
   function canCreateExperiment(me) {
     if (canChangeAgency(me)) return true;
     return collaboratorKind(me) === 'edit';
@@ -2193,6 +2203,7 @@
     visibleNav,
     allowedHash,
     canEditSite,
+    canEditWizard,
     canCreateExperiment,
     showViewOnlyBanner,
     grantChipLabels,
