@@ -36,6 +36,7 @@ const { applySignals } = require('./signals');
 const { applySiteAccess } = require('./site-access');
 const { applyBilling } = require('./billing');
 const { applyStripeMode } = require('./stripe-mode');
+const { applyBillingAdjustment } = require('./billing-adjustment');
 
 const LOCK_KEY = 814021;
 
@@ -123,6 +124,9 @@ const VERSIONS = [
   // Last Stripe mode. The boot check compares it with the secret key.
   // Stays out of schema.sql.
   { version: '030', name: 'stripe-mode', run: applyStripeMode },
+  // Invoice id on a refund or credit note. Nullable, so an unmatched refund
+  // is still stored. Stays out of schema.sql.
+  { version: '031', name: 'billing-adjustment', run: applyBillingAdjustment },
 ];
 
 async function ensureMigrationsTable(queryable) {
