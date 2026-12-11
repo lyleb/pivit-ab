@@ -116,7 +116,7 @@ function describeSelectorCount(result) {
       count: 1,
       tone: 'ok',
       kind: 'ok',
-      message: 'This selector matches 1 element on the page.',
+      message: `This selector matches 1 element on the page.${shorterSelectorHint(source.selector)}`,
     };
   }
   return {
@@ -126,12 +126,32 @@ function describeSelectorCount(result) {
     count,
     tone: 'note',
     kind: 'many',
-    message: `This selector matches ${count} elements on the page. A click on any of them counts.`,
+    message: `This selector matches ${count} elements on the page. A click on any of them counts.${shorterSelectorHint(source.selector)}`,
   };
 }
 
+// A copied DevTools selector can hide a pseudo inside an escaped class
+// such as md\:first-child. Drop the escapes before looking for :nth-*.
+function selectorTextForHints(selector) {
+  return String(selector || '').replace(/\\(?:[0-9a-fA-F]{1,6}[ \t\n\r\f]?|[\s\S])/g, '');
+}
+
+function countUnescaped(selector, ch) {
+  const text = String(selector || '');
+  let n = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === '\\') {
+      i += 1;
+      continue;
+    }
+    if (text[i] === ch) n += 1;
+  }
+  return n;
+}
+
 function selectorLooksPositional(selector) {
-  return /:(?:nth-child|nth-of-type|nth-last-child|nth-last-of-type|first-child|last-child|first-of-type|last-of-type|only-child|only-of-type)\b/.test(selector || '');
+  const text = selectorTextForHints(selector);
+  return /:(?:nth-child|nth-of-type|nth-last-child|nth-last-of-type|first-child|last-child|first-of-type|last-of-type|only-child|only-of-type)\b/.test(text);
 }
 
 function selectorLooksGenerated(selector) {
@@ -143,7 +163,7 @@ function zeroMatch(selector) {
     loaded: true, valid: true, supported: true, count: 0, kind: 'wrong', tone: 'warn',
   };
   const text = String(selector || '');
-  const deep = (text.match(/>/g) || []).length >= 4;
+  const deep = countUnescaped(text, '>') >= 4;
   if (selectorLooksPositional(text) || deep) {
     return {
       ...base,
@@ -170,7 +190,7 @@ const INTERACTIVE_ROLES = new Set(['button', 'link', 'tab', 'menuitem', 'menuite
 
 function fragileMatch(count, selector) {
   const text = String(selector || '');
-  const deep = (text.match(/>/g) || []).length >= 4;
+  const deep = countUnescaped(text, '>') >= 4;
   const base = {
     loaded: true, valid: true, supported: true, count, tone: 'warn',
   };
@@ -223,11 +243,108 @@ function skipSpace(text, i) {
   return i;
 }
 
+function isHexDigit(ch) {
+  return /[0-9a-fA-F]/.test(ch || '');
+}
+
+function isCssWhitespace(ch) {
+  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f';
+}
+
+function isIdentChar(ch) {
+  return /[a-zA-Z0-9_-]/.test(ch || '');
+}
+
+// CSS Syntax: a backslash and 1–6 hex digits, with one optional whitespace
+// afterwards, or a backslash and the next character. A trailing newline is
+// not an escape. The character is what we compare with an id or a class.
+function readEscape(text, i) {
+  if (text[i] !== '\\') return null;
+  const next = text[i + 1];
+  if (next == null || next === '\n' || next === '\r' || next === '\f') return null;
+  if (isHexDigit(next)) {
+    let j = i + 1;
+    let hex = '';
+    while (j < text.length && hex.length < 6 && isHexDigit(text[j])) {
+      hex += text[j];
+      j += 1;
+    }
+    if (j < text.length && isCssWhitespace(text[j])) j += 1;
+    const code = parseInt(hex, 16);
+    const ch = (!code || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF))
+      ? '\uFFFD'
+      : String.fromCodePoint(code);
+    return { ch, i: j };
+  }
+  return { ch: next, i: i + 2 };
+}
+
 function readIdent(text, i) {
   const start = i;
-  while (i < text.length && /[a-zA-Z0-9_-]/.test(text[i])) i += 1;
-  if (i === start) return null;
-  return { ident: text.slice(start, i), i };
+  let ident = '';
+  while (i < text.length) {
+    if (text[i] === '\\') {
+      const esc = readEscape(text, i);
+      if (!esc) return null;
+      ident += esc.ch;
+      i = esc.i;
+      continue;
+    }
+    if (!isIdentChar(text[i])) break;
+    ident += text[i];
+    i += 1;
+  }
+  if (i === start || ident === '') return null;
+  return { ident, i };
+}
+
+function readCssString(text, i) {
+  const quote = text[i];
+  if (quote !== '"' && quote !== "'") return null;
+  let value = '';
+  i += 1;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === quote) return { value, i: i + 1 };
+    if (ch === '\n' || ch === '\r' || ch === '\f') return null;
+    if (ch === '\\') {
+      const next = text[i + 1];
+      if (next == null) return null;
+      if (next === '\n' || next === '\f') {
+        i += 2;
+        continue;
+      }
+      if (next === '\r') {
+        i += 2;
+        if (text[i] === '\n') i += 1;
+        continue;
+      }
+      const esc = readEscape(text, i);
+      if (!esc) return null;
+      value += esc.ch;
+      i = esc.i;
+      continue;
+    }
+    value += ch;
+    i += 1;
+  }
+  return null;
+}
+
+function readUnquotedValue(text, i) {
+  let value = '';
+  while (i < text.length && text[i] !== ']' && !/\s/.test(text[i])) {
+    if (text[i] === '\\') {
+      const esc = readEscape(text, i);
+      if (!esc) return null;
+      value += esc.ch;
+      i = esc.i;
+      continue;
+    }
+    value += text[i];
+    i += 1;
+  }
+  return { value, i };
 }
 
 function readAttr(text, i) {
@@ -245,15 +362,15 @@ function readAttr(text, i) {
     op = '=';
     i = skipSpace(text, i + 1);
     if (text[i] === '"' || text[i] === "'") {
-      const quote = text[i];
-      const end = text.indexOf(quote, i + 1);
-      if (end < 0) return { ok: false, valid: false };
-      value = text.slice(i + 1, end);
-      i = end + 1;
+      const str = readCssString(text, i);
+      if (!str) return { ok: false, valid: false };
+      value = str.value;
+      i = str.i;
     } else {
-      const start = i;
-      while (i < text.length && text[i] !== ']' && !/\s/.test(text[i])) i += 1;
-      value = text.slice(start, i);
+      const raw = readUnquotedValue(text, i);
+      if (!raw) return { ok: false, valid: false };
+      value = raw.value;
+      i = raw.i;
     }
     i = skipSpace(text, i);
   }
@@ -266,7 +383,7 @@ function readAttr(text, i) {
 }
 
 function readCompound(text, i) {
-  const compound = { tag: '', id: '', classes: [], attrs: [], nth: null };
+  const compound = { tag: '', anyTag: false, id: '', classes: [], attrs: [], nth: null };
   let saw = false;
   while (i < text.length && !/\s/.test(text[i]) && text[i] !== '>' && text[i] !== ',') {
     saw = true;
@@ -297,11 +414,13 @@ function readCompound(text, i) {
         return { ok: false, valid: true, supported: false };
       }
     } else if (ch === '*') {
-      compound.tag = '*';
+      compound.anyTag = true;
+      compound.tag = '';
       i += 1;
-    } else if (/[a-zA-Z]/.test(ch)) {
+    } else if (ch === '\\' || /[a-zA-Z]/.test(ch)) {
       const tag = readIdent(text, i);
       if (!tag) return { ok: false, valid: false };
+      compound.anyTag = false;
       compound.tag = tag.ident.toLowerCase();
       i = tag.i;
     } else {
@@ -335,13 +454,63 @@ function parseAlternative(text) {
   return { ok: true, valid: true, supported: true, parts };
 }
 
+const SHORTER_SELECTOR = ' A shorter selector, such as an id or a stable class on the element, survives page changes better.';
+const UTILITY_CLASS = /^(?:!?-?)(?:p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|w|h|min-w|min-h|max-w|max-h|gap|space-x|space-y|text|bg|font|leading|tracking|rounded|shadow|border|z|top|right|bottom|left|inset|order|col|row|basis|grow|shrink|justify|items|content|self|overflow|object|flex|grid)-/;
+
+function classLooksTailwind(name) {
+  return /[:/\[\]%#!]/.test(name) || /\d\.\d/.test(name);
+}
+
+// Only when the check itself is clear. A long chain, or Tailwind utilities,
+// gets one extra sentence. It does not replace a warning.
+function selectorNeedsShorterHint(selector) {
+  const alternatives = splitCommas(String(selector || '').trim());
+  if (!alternatives) return false;
+  let combinators = 0;
+  let tailwind = false;
+  let utilities = 0;
+  for (let a = 0; a < alternatives.length; a += 1) {
+    const one = parseAlternative(alternatives[a]);
+    if (!one.ok) return false;
+    combinators = Math.max(combinators, one.parts.length - 1);
+    one.parts.forEach((part) => {
+      (part.compound.classes || []).forEach((name) => {
+        if (classLooksTailwind(name)) tailwind = true;
+        if (UTILITY_CLASS.test(name)) utilities += 1;
+      });
+    });
+  }
+  return combinators > 6 || tailwind || utilities >= 3;
+}
+
+function shorterSelectorHint(selector) {
+  return selectorNeedsShorterHint(selector) ? SHORTER_SELECTOR : '';
+}
+
 function splitCommas(text) {
   const parts = [];
   let start = 0;
   let square = 0;
   let round = 0;
+  let quote = '';
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i];
+    if (quote) {
+      if (ch === '\\') {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === '\\') {
+      i += 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
     if (ch === '[') square += 1;
     else if (ch === ']' && square) square -= 1;
     else if (ch === '(') round += 1;
@@ -437,7 +606,7 @@ function summariseMatches(elements) {
 
 function compoundMatches(el, compound) {
   if (!el || el.tag === '#document') return false;
-  if (compound.tag && compound.tag !== '*' && el.tag !== compound.tag) return false;
+  if (!compound.anyTag && compound.tag && el.tag !== compound.tag) return false;
   if (compound.id && el.id !== compound.id) return false;
   for (let i = 0; i < compound.classes.length; i += 1) {
     if (el.classes.indexOf(compound.classes[i]) === -1) return false;
