@@ -24,8 +24,8 @@ function staticChecks() {
   assert.strictEqual(landingTarget({ role: 'client' }), '/client.html');
 
   const off = landingHtml();
-  const hearBack = "You'll hear back by email, with an invite code if it's a good fit.";
-  assert.ok(off.includes('Request access: <a href="mailto:info@pivitlab.com">email info@pivitlab.com</a>'));
+  const hearBack = "You'll hear back by email.";
+  assert.ok(off.includes('Request access: Email <a href="mailto:info@pivitlab.com">info@pivitlab.com</a>'));
   assert.ok(off.includes(hearBack));
   assert.ok(!off.includes('id="req-form"'));
   assert.ok(off.includes('A/B testing without the enterprise baggage'));
@@ -38,7 +38,7 @@ function staticChecks() {
   assert.ok(on.includes('name="pivit_hp"'));
   assert.ok(on.includes('href="/privacy"'));
   assert.ok(on.includes(hearBack));
-  assert.ok(!on.includes('Request access: <a href="mailto:info@pivitlab.com">email info@pivitlab.com</a>'));
+  assert.ok(!on.includes('Request access: Email <a href="mailto:info@pivitlab.com">info@pivitlab.com</a>'));
   const source = read('src/pages/landing.html');
   const pricing = source.slice(source.indexOf('id="pricing"'), source.indexOf('id="faq"'));
   assert.ok(pricing.includes('Simple pricing.'));
@@ -271,14 +271,14 @@ async function dbChecks() {
     const closedCount = await db.query('SELECT COUNT(*)::int AS n FROM access_requests');
     assert.strictEqual(closedCount.rows[0].n, 0);
     const closedPage = await request(server, 'GET', '/');
-    assert.ok(closedPage.text.includes('email info@pivitlab.com'));
+    assert.ok(closedPage.text.includes('Request access: Email <a href="mailto:info@pivitlab.com">info@pivitlab.com</a>'));
     assert.ok(!closedPage.text.includes('id="req-form"'));
 
     process.env.ACCESS_REQUESTS_ENABLED = 'true';
     const openPage = await request(server, 'GET', '/');
     assert.ok(openPage.text.includes('id="req-form"'));
     assert.ok(openPage.text.includes('name="pivit_hp"'));
-    assert.ok(!openPage.text.includes('Request access: <a href="mailto:info@pivitlab.com">email info@pivitlab.com</a>'));
+    assert.ok(!openPage.text.includes('Request access: Email <a href="mailto:info@pivitlab.com">info@pivitlab.com</a>'));
 
     const noOrigin = await request(server, 'POST', '/api/access-requests', {
       name: 'Sam Taylor',
