@@ -913,9 +913,14 @@ assert.ok(createStep.includes('id="wizard-site"'));
 assert.ok(createStep.indexOf('id="wizard-name"') < createStep.indexOf('id="wizard-site"'));
 assert.ok(createStep.indexOf('id="wizard-url"') < createStep.indexOf('id="wizard-advanced"'));
 assert.ok(createStep.indexOf('<summary>Advanced</summary>') < createStep.indexOf('id="wizard-type"'));
-['wizard-type', 'wizard-match', 'wizard-element', 'wizard-hosts', 'wizard-client', 'wizard-activation', 'wizard-ga4', 'wizard-datalayer'].forEach((id) => {
+['wizard-type', 'wizard-match', 'wizard-element', 'wizard-hosts', 'wizard-client', 'wizard-activation', 'wizard-ga4', 'wizard-datalayer', 'wizard-integrations-owner'].forEach((id) => {
   assert.ok(createStep.includes(`id="${id}"`), id);
 });
+assert.ok(createStep.includes('An Owner sets Send to GA4 and dataLayer events.'));
+assert.ok(dashboard.includes('function wizardMaySetIntegrations()'));
+assert.ok(dashboard.includes('function wizardCreateIntegrationBody()'));
+assert.ok(dashboard.includes('...wizardCreateIntegrationBody()'));
+assert.ok(dashboard.includes("return UI.collaboratorKind(sessionMe) !== 'edit';"));
 assert.ok(dashboard.includes('id="page-create" class="page phone-route"'));
 assert.ok(dashboard.includes('data-desktop-only="Creating an experiment"'));
 assert.ok(dashboard.slice(dashboard.indexOf('id="page-create"'), dashboard.indexOf('id="page-create"') + 280).includes('phone-only-note'));

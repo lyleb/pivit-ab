@@ -246,6 +246,8 @@ async function main() {
     });
     assert.strictEqual(created.status, 201, created.text);
     assert.strictEqual(created.json.site_id, siteA.id);
+    assert.strictEqual(created.json.ga4_enabled, true);
+    assert.strictEqual(created.json.datalayer_events, true);
     const experimentA = created.json.id;
     const variantA = created.json.control_variant.id;
 
@@ -314,9 +316,130 @@ async function main() {
     assert.strictEqual(cleared.json.error, OWNER_ONLY_MESSAGE);
     const createdSite = await request(editorServer, 'POST', '/api/sites', { website: 'c.example' });
     assert.strictEqual(createdSite.status, 404, createdSite.text);
-    const integrations = await request(editorServer, 'PATCH', `/api/experiments/${experimentA}/integrations`, { ga4_enabled: false });
-    assert.strictEqual(integrations.status, 403, integrations.text);
-    assert.strictEqual(integrations.json.error, OWNER_ONLY_MESSAGE);
+    const quiet = await request(editorServer, 'POST', '/api/experiments', {
+      name: 'Editor quiet',
+      url_match: PAGE_A,
+      url_match_type: 'exact',
+      allowed_hosts: ['a.example'],
+      site_id: siteA.id,
+      ga4_enabled: false,
+      datalayer_events: false,
+    });
+    assert.strictEqual(quiet.status, 201, quiet.text);
+    assert.strictEqual(quiet.json.ga4_enabled, false);
+    assert.strictEqual(quiet.json.datalayer_events, false);
+    const forcedGa4 = await request(editorServer, 'POST', '/api/experiments', {
+      name: 'Editor forced ga4',
+      url_match: PAGE_A,
+      url_match_type: 'exact',
+      allowed_hosts: ['a.example'],
+      site_id: siteA.id,
+      ga4_enabled: true,
+      datalayer_events: false,
+    });
+    assert.strictEqual(forcedGa4.status, 403, forcedGa4.text);
+    assert.strictEqual(forcedGa4.json.error, OWNER_ONLY_MESSAGE);
+    const forcedLayer = await request(editorServer, 'POST', '/api/experiments', {
+      name: 'Editor forced layer',
+      url_match: PAGE_A,
+      url_match_type: 'exact',
+      allowed_hosts: ['a.example'],
+      site_id: siteA.id,
+      datalayer_events: true,
+    });
+    assert.strictEqual(forcedLayer.status, 403, forcedLayer.text);
+    assert.strictEqual(forcedLayer.json.error, OWNER_ONLY_MESSAGE);
+    const badFlag = await request(editorServer, 'POST', '/api/experiments', {
+      name: 'Editor bad flag',
+      url_match: PAGE_A,
+      url_match_type: 'exact',
+      allowed_hosts: ['a.example'],
+      site_id: siteA.id,
+      ga4_enabled: 'yes',
+    });
+    assert.strictEqual(badFlag.status, 400, badFlag.text);
+    const notForced = await db.query(
+      `SELECT COUNT(*)::int AS n FROM experiments WHERE name LIKE 'Editor forced%' OR name = 'Editor bad flag'`
+    );
+    assert.strictEqual(notForced.rows[0].n, 0);
+
+    const ownerQuiet = await request(ownerServer, 'POST', '/api/experiments', {
+      name: 'Owner quiet',
+      url_match: PAGE_A,
+      url_match_type: 'exact',
+      allowed_hosts: ['a.example'],
+      site_id: siteA.id,
+      ga4_enabled: false,
+      datalayer_events: false,
+    });
+    assert.strictEqual(ownerQuiet.status, 201, ownerQuiet.text);
+    assert.strictEqual(ownerQuiet.json.ga4_enabled, false);
+    assert.strictEqual(ownerQuiet.json.datalayer_events, false);
+    const ownerOn = await request(ownerServer, 'POST', '/api/experiments', {
+      name: 'Owner on',
+      url_match: PAGE_A,
+      url_match_type: 'exact',
+      allowed_hosts: ['a.example'],
+      site_id: siteA.id,
+      ga4_enabled: true,
+      datalayer_events: true,
+    });
+    assert.strictEqual(ownerOn.status, 201, ownerOn.text);
+    assert.strictEqual(ownerOn.json.ga4_enabled, true);
+    assert.strictEqual(ownerOn.json.datalayer_events, true);
+    const ownerDefault = await request(ownerServer, 'POST', '/api/experiments', {
+      name: 'Owner default',
+      url_match: PAGE_A,
+      url_match_type: 'exact',
+      allowed_hosts: ['a.example'],
+      site_id: siteA.id,
+    });
+    assert.strictEqual(ownerDefault.status, 201, ownerDefault.text);
+    assert.strictEqual(ownerDefault.json.ga4_enabled, true);
+    assert.strictEqual(ownerDefault.json.datalayer_events, true);
+
+    const integrations = await request(editorServer, 'PATCH', `/api/experiments/${experimentA}/integrations`, {
+      ga4_enabled: false,
+      datalayer_events: false,
+    });
+    assert.strictEqual(integrations.status, 200, integrations.text);
+    assert.strictEqual(integrations.json.ga4_enabled, false);
+    assert.strictEqual(integrations.json.datalayer_events, false);
+    const editorAudit = await db.query(
+      `SELECT actor_label, detail FROM audit_log
+       WHERE action = 'experiment_integrations' AND target_id = $1`,
+      [experimentA]
+    );
+    assert.strictEqual(editorAudit.rows.length, 1);
+    assert.strictEqual(editorAudit.rows[0].actor_label, 'editor');
+    assert.strictEqual(editorAudit.rows[0].detail.ga4_enabled, false);
+    assert.strictEqual(editorAudit.rows[0].detail.datalayer_events, false);
+    const turnGa4On = await request(editorServer, 'PATCH', `/api/experiments/${experimentA}/integrations`, { ga4_enabled: true });
+    assert.strictEqual(turnGa4On.status, 403, turnGa4On.text);
+    assert.strictEqual(turnGa4On.json.error, OWNER_ONLY_MESSAGE);
+    const turnLayerOn = await request(editorServer, 'PATCH', `/api/experiments/${experimentA}/integrations`, {
+      ga4_enabled: false,
+      datalayer_events: true,
+    });
+    assert.strictEqual(turnLayerOn.status, 403, turnLayerOn.text);
+    assert.strictEqual(turnLayerOn.json.error, OWNER_ONLY_MESSAGE);
+    const stayedOff = await db.query(
+      `SELECT ga4_enabled, datalayer_events FROM experiments WHERE id = $1`,
+      [experimentA]
+    );
+    assert.strictEqual(stayedOff.rows[0].ga4_enabled, false);
+    assert.strictEqual(stayedOff.rows[0].datalayer_events, false);
+    const viewerIntegrations = await request(viewerServer, 'PATCH', `/api/experiments/${experimentA}/integrations`, {
+      ga4_enabled: false,
+    });
+    assert.strictEqual(viewerIntegrations.status, 403, viewerIntegrations.text);
+    assert.strictEqual(viewerIntegrations.json.error, VIEW_ONLY_MESSAGE);
+    const ownerIntegrations = await request(ownerServer, 'PATCH', `/api/experiments/${ownerQuiet.json.id}/integrations`, {
+      ga4_enabled: true,
+    });
+    assert.strictEqual(ownerIntegrations.status, 200, ownerIntegrations.text);
+    assert.strictEqual(ownerIntegrations.json.ga4_enabled, true);
+    assert.strictEqual(ownerIntegrations.json.datalayer_events, false);
     const still = await db.query(`SELECT status FROM experiments WHERE id = $1`, [experimentA]);
     assert.strictEqual(still.rows[0].status, 'paused');
 

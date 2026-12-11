@@ -1,6 +1,8 @@
 // Per-experiment ticks for Send to GA4 and Count dataLayer events.
 // Omitted on create means on, matching the column default, so an older
 // client keeps today's behaviour. The snippet still needs the site switch.
+// An editor is refused only when a sent flag is boolean true. False and a
+// missing key are not a request to turn one on.
 
 const NOTHING_ERROR = 'Nothing to save.';
 const GA4_TYPE_ERROR = 'Say whether this test sends to GA4.';
@@ -25,6 +27,21 @@ function parseCreateIntegrationFlags(body) {
   };
 }
 
+// Same boolean reading as parseCreateIntegrationFlags. A missing key, or
+// an explicit false, does not turn a flag on. A non-boolean is that
+// parser's type error, not a permission failure.
+function requestTurnsIntegrationsOn(body) {
+  const source = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  const ga4 = readFlag(source, 'ga4_enabled', GA4_TYPE_ERROR);
+  if (!ga4.ok) return ga4;
+  const layer = readFlag(source, 'datalayer_events', DATALAYER_TYPE_ERROR);
+  if (!layer.ok) return layer;
+  return {
+    ok: true,
+    turnsOn: (ga4.present && ga4.value === true) || (layer.present && layer.value === true),
+  };
+}
+
 function parseExperimentIntegrations(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { ok: false, status: 400, error: NOTHING_ERROR };
@@ -46,4 +63,5 @@ module.exports = {
   DATALAYER_TYPE_ERROR,
   parseCreateIntegrationFlags,
   parseExperimentIntegrations,
+  requestTurnsIntegrationsOn,
 };

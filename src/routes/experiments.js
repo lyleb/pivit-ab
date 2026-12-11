@@ -38,7 +38,7 @@ const { noteSnippetSeen, noteInstallCheck, noteQaPreview, installCheckPayload, s
 const { publicGa4ForScope } = require('../ga4');
 const { publicDatalayerEvents } = require('../datalayer-events');
 const { publicSignalsForScope } = require('../signals');
-const { parseCreateIntegrationFlags, parseExperimentIntegrations } = require('../experiment-integrations');
+const { parseCreateIntegrationFlags, parseExperimentIntegrations, requestTurnsIntegrationsOn } = require('../experiment-integrations');
 const { recordAudit } = require('../audit');
 const { normaliseStatusChange } = require('../experiment-status');
 const { refuseViewOnly, VIEW_ONLY_MESSAGE } = require('../membership-access');
@@ -689,11 +689,13 @@ router.post('/', async (req, res) => {
     if (!allows(req.account, granted, ACTIONS.createTest)) {
       return res.status(403).json({ error: VIEW_ONLY_MESSAGE });
     }
-    const creating = req.body || {};
-    const setsIntegrations = Object.prototype.hasOwnProperty.call(creating, 'ga4_enabled')
-      || Object.prototype.hasOwnProperty.call(creating, 'datalayer_events');
-    if (setsIntegrations && !allows(req.account, granted, ACTIONS.integrations)) {
-      return res.status(403).json({ error: OWNER_ONLY_MESSAGE });
+    // The wizard used to send both keys even when the boxes were left
+    // unticked. Refuse an editor only when a flag would actually be on.
+    // False, unchecked and omitted values follow parseCreateIntegrationFlags.
+    if (!allows(req.account, granted, ACTIONS.integrations)) {
+      const turningOn = requestTurnsIntegrationsOn(req.body);
+      if (!turningOn.ok) return res.status(turningOn.status).json({ error: turningOn.error });
+      if (turningOn.turnsOn) return res.status(403).json({ error: OWNER_ONLY_MESSAGE });
     }
   }
   if (refuseViewOnly(req, res)) return;
@@ -1335,14 +1337,23 @@ router.patch('/:id/hosts', async (req, res) => {
 });
 
 // PATCH /api/experiments/:id/integrations  { ga4_enabled, datalayer_events }
-// Owner-only. Either field can be sent on its own. The site switches still
-// have to be on before the snippet sends or counts. A Member is refused.
+// An Owner can turn either flag on or off. An editor may send false, or
+// leave a flag out, and is refused when a sent flag is true. The site
+// switches still have to be on before the snippet sends or counts.
+// A Member is refused.
 router.patch('/:id/integrations', async (req, res) => {
   try {
     const experiment = await ownedExperiment(req.account.id, req.params.id);
     if (!experiment) return res.status(404).json({ error: 'no experiment found with that id' });
     if (refuseViewOnly(req, res)) return;
-    if (denyCollaboratorExperiment(req, res, experiment, ACTIONS.integrations)) return;
+    const grantedRole = collaboratorRole(req.account, experiment.site_id);
+    if (grantedRole === 'none') return res.status(404).json({ error: 'no experiment found with that id' });
+    if (grantedRole === 'viewer') return res.status(403).json({ error: VIEW_ONLY_MESSAGE });
+    const turningOn = requestTurnsIntegrationsOn(req.body);
+    if (!turningOn.ok) return res.status(turningOn.status).json({ error: turningOn.error });
+    if (grantedRole === 'editor' && turningOn.turnsOn) {
+      return res.status(403).json({ error: OWNER_ONLY_MESSAGE });
+    }
     const parsed = parseExperimentIntegrations(req.body);
     if (!parsed.ok) return res.status(parsed.status).json({ error: parsed.error });
     const ga4Enabled = Object.prototype.hasOwnProperty.call(parsed, 'ga4_enabled')
@@ -1366,7 +1377,7 @@ router.patch('/:id/integrations', async (req, res) => {
       await recordAudit(db, {
         accountId: req.account.id,
         userId: req.account.userId,
-        actorLabel: 'owner',
+        actorLabel: isCollaborator(req.account) ? 'editor' : 'owner',
         action: 'experiment_integrations',
         targetType: 'experiment',
         targetId: experiment.id,
