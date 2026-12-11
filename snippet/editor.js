@@ -1678,8 +1678,189 @@
 
   // --- Quick-actions popup ---
 
+  let selectorCopyTimer = null;
+
   function closeActionPopup() {
+    if (selectorCopyTimer) {
+      clearTimeout(selectorCopyTimer);
+      selectorCopyTimer = null;
+    }
     if (actionPopup) { actionPopup.remove(); actionPopup = null; }
+  }
+
+  // CSS.escape, including when the page has no CSS global. A leading digit
+  // becomes a hex escape so 2xl:flex is a real class selector.
+  function cssEscapeIdent(value) {
+    const s = String(value == null ? '' : value);
+    if (typeof CSS !== 'undefined' && CSS.escape) return CSS.escape(s);
+    let out = '';
+    for (let i = 0; i < s.length; i += 1) {
+      const code = s.charCodeAt(i);
+      const ch = s[i];
+      if (code === 0) { out += '\uFFFD'; continue; }
+      const asHex = (code >= 1 && code <= 0x1f) || code === 0x7f
+        || (i === 0 && code >= 0x30 && code <= 0x39)
+        || (i === 1 && code >= 0x30 && code <= 0x39 && s.charCodeAt(0) === 0x2d)
+        || (i === 0 && s.length === 1 && ch === '-');
+      if (asHex) {
+        out += '\\' + code.toString(16);
+        const next = i + 1 < s.length ? s.charCodeAt(i + 1) : -1;
+        const hexNext = (next >= 0x30 && next <= 0x39) || (next >= 0x41 && next <= 0x46) || (next >= 0x61 && next <= 0x66);
+        const wsNext = next === 0x9 || next === 0xa || next === 0xc || next === 0xd || next === 0x20;
+        if (hexNext || wsNext) out += ' ';
+        continue;
+      }
+      if (code < 0x80 && !/[a-zA-Z0-9_-]/.test(ch)) { out += '\\' + ch; continue; }
+      out += ch;
+    }
+    return out;
+  }
+
+  function elementClassNames(el) {
+    if (!el) return [];
+    let raw = '';
+    if (typeof el.className === 'string') raw = el.className;
+    else if (el.className && typeof el.className.baseVal === 'string') raw = el.className.baseVal;
+    else if (el.getAttribute) raw = el.getAttribute('class') || '';
+    return String(raw).trim().split(/\s+/).filter(Boolean);
+  }
+
+  function replaceSelectorToken(text, prefix, raw, escaped) {
+    if (!raw || raw === escaped) return text;
+    const body = String(raw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return String(text).replace(new RegExp(prefix + body + '(?![A-Za-z0-9_-])', 'g'), prefix + escaped);
+  }
+
+  function readClipboardIdent(text, i) {
+    const start = i;
+    while (i < text.length) {
+      if (text[i] === '\\') {
+        const next = text[i + 1];
+        if (next == null || next === '\n' || next === '\r' || next === '\f') return null;
+        if (/[0-9a-fA-F]/.test(next)) {
+          let j = i + 1;
+          let hex = '';
+          while (j < text.length && hex.length < 6 && /[0-9a-fA-F]/.test(text[j])) {
+            hex += text[j];
+            j += 1;
+          }
+          if (j < text.length && /[ \t\n\r\f]/.test(text[j])) j += 1;
+          i = j;
+          continue;
+        }
+        i += 2;
+        continue;
+      }
+      if (!/[A-Za-z0-9_-]/.test(text[i])) break;
+      i += 1;
+    }
+    if (i === start) return null;
+    return { raw: text.slice(start, i), i };
+  }
+
+  function unescapeCssToken(token) {
+    let out = '';
+    const source = String(token || '');
+    for (let i = 0; i < source.length; i += 1) {
+      if (source[i] !== '\\') { out += source[i]; continue; }
+      const next = source[i + 1];
+      if (next == null || next === '\n' || next === '\r' || next === '\f') break;
+      if (/[0-9a-fA-F]/.test(next)) {
+        let j = i + 1;
+        let hex = '';
+        while (j < source.length && hex.length < 6 && /[0-9a-fA-F]/.test(source[j])) {
+          hex += source[j];
+          j += 1;
+        }
+        if (j < source.length && /[ \t\n\r\f]/.test(source[j])) j += 1;
+        const code = parseInt(hex, 16);
+        out += (!code || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) ? '\uFFFD' : String.fromCodePoint(code);
+        i = j - 1;
+        continue;
+      }
+      out += next;
+      i += 1;
+    }
+    return out;
+  }
+
+  // The menu shows the short selector. Copy the same text with Tailwind
+  // characters escaped, so a click goal accepts md:px-8 and w-1/2.
+  function selectorForClipboard(selector, el) {
+    let text = String(selector || '');
+    elementClassNames(el).slice().sort((a, b) => b.length - a.length).forEach((cls) => {
+      text = replaceSelectorToken(text, '\\.', cls, cssEscapeIdent(cls));
+    });
+    if (el && el.id) text = replaceSelectorToken(text, '#', String(el.id), cssEscapeIdent(el.id));
+    let out = '';
+    let i = 0;
+    while (i < text.length) {
+      const ch = text[i];
+      if ((ch === '.' || ch === '#') && text[i + 1] !== undefined) {
+        const ident = readClipboardIdent(text, i + 1);
+        if (ident) {
+          out += ch + cssEscapeIdent(unescapeCssToken(ident.raw));
+          i = ident.i;
+          continue;
+        }
+      }
+      out += ch;
+      i += 1;
+    }
+    return out;
+  }
+
+  function fallbackCopy(text) {
+    try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.top = '0';
+      area.style.left = '-9999px';
+      document.body.appendChild(area);
+      if (typeof area.select === 'function') area.select();
+      const ok = typeof document.execCommand === 'function' && document.execCommand('copy');
+      area.remove();
+      return !!ok;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function copySelectorText(text) {
+    const value = String(text || '');
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      return Promise.resolve(navigator.clipboard.writeText(value)).then(() => true).catch(() => fallbackCopy(value));
+    }
+    return Promise.resolve(fallbackCopy(value));
+  }
+
+  function copyIcon() {
+    if (typeof document.createElementNS === 'function') {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('width', '16');
+      svg.setAttribute('height', '16');
+      svg.setAttribute('aria-hidden', 'true');
+      const back = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      back.setAttribute('d', 'M8 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z');
+      back.setAttribute('fill', 'none');
+      back.setAttribute('stroke', 'currentColor');
+      back.setAttribute('stroke-width', '2');
+      const front = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      front.setAttribute('d', 'M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2');
+      front.setAttribute('fill', 'none');
+      front.setAttribute('stroke', 'currentColor');
+      front.setAttribute('stroke-width', '2');
+      svg.appendChild(back);
+      svg.appendChild(front);
+      return svg;
+    }
+    const mark = document.createElement('span');
+    mark.textContent = 'Copy';
+    mark.setAttribute('aria-hidden', 'true');
+    return mark;
   }
 
   function pageQuery(selector) {
@@ -2668,20 +2849,80 @@
     actionPopup = document.createElement('div');
     styleReset(actionPopup);
     Object.assign(actionPopup.style, {
-      position: 'fixed', left: Math.min(x, window.innerWidth - 260) + 'px', top: Math.min(y, window.innerHeight - 430) + 'px',
+      position: 'fixed', left: Math.min(x, window.innerWidth - 320) + 'px', top: Math.min(y, window.innerHeight - 430) + 'px',
       zIndex: String(Z), background: '#fff', border: `1px solid ${COLORS.border}`, borderRadius: '10px',
-      boxShadow: '0 8px 28px rgba(19,23,35,0.2)', padding: '8px', width: '240px', fontSize: '13px',
+      boxShadow: '0 8px 28px rgba(19,23,35,0.2)', padding: '8px', width: '300px', fontSize: '13px',
     });
     document.body.appendChild(actionPopup);
 
-    const cap = document.createElement('div');
-    styleReset(cap);
-    Object.assign(cap.style, {
-      fontFamily: 'Menlo, Consolas, monospace', fontSize: '10px', color: '#6b6f83',
-      wordBreak: 'break-all', padding: '4px 8px 8px', lineHeight: '1.35',
+    const shown = selectorForClipboard(selector, el);
+    const copyTip = 'Copy this selector to use in a click goal';
+    const row = document.createElement('div');
+    styleReset(row);
+    Object.assign(row.style, { display: 'flex', alignItems: 'flex-start', gap: '6px', margin: '2px 2px 8px' });
+
+    const chip = document.createElement('button');
+    styleReset(chip);
+    chip.type = 'button';
+    chip.id = 'pivit-selector-chip';
+    chip.title = copyTip;
+    chip.textContent = shown;
+    Object.assign(chip.style, {
+      flex: '1 1 auto', minWidth: '0', textAlign: 'left', cursor: 'pointer',
+      fontFamily: 'Menlo, Consolas, monospace', fontSize: '13px', fontWeight: '650', lineHeight: '1.4',
+      color: '#241b4a', background: '#f3f0ff', border: '1px solid #d9d0fb', borderRadius: '8px',
+      padding: '8px 10px', wordBreak: 'break-all',
     });
-    cap.textContent = selector;
-    actionPopup.appendChild(cap);
+
+    const copyBtn = document.createElement('button');
+    styleReset(copyBtn);
+    copyBtn.type = 'button';
+    copyBtn.id = 'pivit-copy-selector';
+    copyBtn.title = copyTip;
+    Object.assign(copyBtn.style, {
+      flex: '0 0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center',
+      width: '34px', height: '34px', padding: '0', cursor: 'pointer', color: '#2c215f',
+      background: '#f3f0ff', border: '1px solid #d9d0fb', borderRadius: '8px',
+      fontFamily: '-apple-system, "Segoe UI", Roboto, sans-serif', fontSize: '12px', fontWeight: '700',
+    });
+
+    function paintCopyButton(copied) {
+      copyBtn.textContent = '';
+      copyBtn.setAttribute('aria-label', copied ? 'Copied' : 'Copy selector');
+      if (copied) {
+        copyBtn.textContent = 'Copied';
+        copyBtn.style.width = 'auto';
+        copyBtn.style.padding = '0 8px';
+        return;
+      }
+      copyBtn.style.width = '34px';
+      copyBtn.style.padding = '0';
+      copyBtn.appendChild(copyIcon());
+    }
+
+    function rememberCopied() {
+      paintCopyButton(true);
+      if (selectorCopyTimer) clearTimeout(selectorCopyTimer);
+      selectorCopyTimer = setTimeout(() => {
+        selectorCopyTimer = null;
+        if (copyBtn.isConnected !== false) paintCopyButton(false);
+      }, 1500);
+    }
+
+    function onCopy(event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      copySelectorText(shown).then((ok) => { if (ok) rememberCopied(); });
+    }
+
+    chip.addEventListener('click', onCopy);
+    copyBtn.addEventListener('click', onCopy);
+    paintCopyButton(false);
+    row.appendChild(chip);
+    row.appendChild(copyBtn);
+    actionPopup.appendChild(row);
 
     const popupPositional = window.PivitRuntime
       && typeof window.PivitRuntime.isPositionalSelector === 'function'
