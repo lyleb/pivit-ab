@@ -4,6 +4,7 @@ const cors = require('cors');
 const path = require('path');
 const db = require('./db');
 const { migrate } = require('./db/migrate');
+const { runLegacyDataWipe } = require('./wipe-legacy-data');
 const { reconcileStripeMode } = require('./billing-mode');
 const sessionMiddleware = require('./session');
 const { sessionLifetime } = require('./session-lifetime');
@@ -235,6 +236,14 @@ function logAppOrigin() {
 const PORT = process.env.PORT || 3000;
 logAppOrigin();
 runMigrations().then(async () => {
+  // One-off wipe of legacy test data. It runs only when PIVIT_WIPE_CONFIRM
+  // is the exact token, and only once. A failure rolls back and the server
+  // still listens. See docs/WIPE_LEGACY_DATA.md.
+  try {
+    await runLegacyDataWipe();
+  } catch (err) {
+    console.error('legacy wipe failed:', err);
+  }
   // Sandbox Stripe ids are dropped when the secret key's mode changes.
   // No key leaves the rows alone. A failure here does not stop the server;
   // the next boot tries again, and a missing customer is replaced on use.
