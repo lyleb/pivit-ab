@@ -1190,10 +1190,13 @@
           <p class="hint">Sites this experiment may run on. Separate extra domains with a comma or a new line. www and the bare domain count as the same.</p>
           <label for="wizard-client">Viewer (optional)</label>
           <select id="wizard-client"><option value="">None — internal only</option></select>
-          <label class="check" for="wizard-ga4"><input type="checkbox" id="wizard-ga4"> Send to GA4</label>
-          <p class="hint" id="wizard-ga4-hint" hidden></p>
-          <label class="check" for="wizard-datalayer"><input type="checkbox" id="wizard-datalayer"> Count dataLayer events</label>
-          <p class="hint" id="wizard-datalayer-hint" hidden></p>
+          <div id="wizard-integration-fields">
+            <label class="check" for="wizard-ga4"><input type="checkbox" id="wizard-ga4"> Send to GA4</label>
+            <p class="hint" id="wizard-ga4-hint" hidden></p>
+            <label class="check" for="wizard-datalayer"><input type="checkbox" id="wizard-datalayer"> Count dataLayer events</label>
+            <p class="hint" id="wizard-datalayer-hint" hidden></p>
+          </div>
+          <p class="hint" id="wizard-integrations-owner" hidden>An Owner sets Send to GA4 and dataLayer events.</p>
             </div>
           </details>
           <p id="wizard-lock-hint" class="hint" hidden>You can change the name, the page, the site, the match, and the rest of this step. The test type stays as it was when the test was first saved. A demo test cannot be switched to live, and a live test cannot be turned into a demo. The same details can be changed later with Edit basics, or in Settings.</p>
@@ -2984,7 +2987,25 @@ function integrationOffHint(kind, site) {
   return `Count dataLayer events is off for this site. Switch it on in ${link}.`;
 }
 
+function wizardMaySetIntegrations() {
+  return UI.collaboratorKind(sessionMe) !== 'edit';
+}
+
+function wizardCreateIntegrationBody() {
+  if (!wizardMaySetIntegrations()) return {};
+  return {
+    ga4_enabled: wizard.ga4Enabled === true,
+    datalayer_events: wizard.datalayerEvents === true,
+  };
+}
+
 function paintWizardIntegrations() {
+  const fields = document.getElementById('wizard-integration-fields');
+  const note = document.getElementById('wizard-integrations-owner');
+  const maySet = wizardMaySetIntegrations();
+  if (fields) fields.hidden = !maySet;
+  if (note) note.hidden = maySet;
+  if (!maySet) return;
   const site = siteById(wizardResolvedSiteId() || chosenSiteId);
   const persisted = !!wizard.expId;
   paintIntegrationBox(
@@ -6980,10 +7001,12 @@ function readWizardBasics() {
   wizard.activationValue = activation.activation_value;
   wizard.hosts = document.getElementById('wizard-hosts').value.trim();
   wizard.clientId = document.getElementById('wizard-client').value;
-  const ga4Box = document.getElementById('wizard-ga4');
-  const layerBox = document.getElementById('wizard-datalayer');
-  if (ga4Box) wizard.ga4Enabled = ga4Box.disabled && !wizard.expId ? false : ga4Box.checked === true;
-  if (layerBox) wizard.datalayerEvents = layerBox.disabled && !wizard.expId ? false : layerBox.checked === true;
+  if (wizardMaySetIntegrations()) {
+    const ga4Box = document.getElementById('wizard-ga4');
+    const layerBox = document.getElementById('wizard-datalayer');
+    if (ga4Box) wizard.ga4Enabled = ga4Box.disabled && !wizard.expId ? false : ga4Box.checked === true;
+    if (layerBox) wizard.datalayerEvents = layerBox.disabled && !wizard.expId ? false : layerBox.checked === true;
+  }
   updateWizardTypeHint();
   saveWizard();
   refreshWizardDomainWarning();
@@ -7289,8 +7312,7 @@ async function persistWizardBasics() {
         allowed_hosts: wizard.hosts,
         test_type: wizard.testType === 'demo' ? 'demo' : 'live',
         site_id: siteForWizard || chosenSiteId || null,
-        ga4_enabled: wizard.ga4Enabled === true,
-        datalayer_events: wizard.datalayerEvents === true,
+        ...wizardCreateIntegrationBody(),
       }),
     });
     if (!result.ok) { wizardMsg(apiErrorText(result)); return false; }
@@ -7365,10 +7387,12 @@ async function persistWizardBasics() {
   if (hostsResult.data.site_id) wizard.siteId = String(hostsResult.data.site_id);
   wizard.editing = true;
   const flagBody = {};
-  const ga4BoxNow = document.getElementById('wizard-ga4');
-  const layerBoxNow = document.getElementById('wizard-datalayer');
-  if (ga4BoxNow && !ga4BoxNow.disabled) flagBody.ga4_enabled = wizard.ga4Enabled === true;
-  if (layerBoxNow && !layerBoxNow.disabled) flagBody.datalayer_events = wizard.datalayerEvents === true;
+  if (wizardMaySetIntegrations()) {
+    const ga4BoxNow = document.getElementById('wizard-ga4');
+    const layerBoxNow = document.getElementById('wizard-datalayer');
+    if (ga4BoxNow && !ga4BoxNow.disabled) flagBody.ga4_enabled = wizard.ga4Enabled === true;
+    if (layerBoxNow && !layerBoxNow.disabled) flagBody.datalayer_events = wizard.datalayerEvents === true;
+  }
   if (Object.keys(flagBody).length) {
     const flagsResult = await callApi(`/api/experiments/${wizard.expId}/integrations`, {
       method: 'PATCH', headers: authHeaders(),

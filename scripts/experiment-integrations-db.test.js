@@ -90,6 +90,15 @@ function assertSources() {
     ok: true,
     ga4_enabled: false,
   });
+  assert.deepStrictEqual(flags.requestTurnsIntegrationsOn({}), { ok: true, turnsOn: false });
+  assert.deepStrictEqual(flags.requestTurnsIntegrationsOn({ ga4_enabled: false, datalayer_events: false }), {
+    ok: true,
+    turnsOn: false,
+  });
+  assert.deepStrictEqual(flags.requestTurnsIntegrationsOn({ ga4_enabled: true }), { ok: true, turnsOn: true });
+  assert.deepStrictEqual(flags.requestTurnsIntegrationsOn({ datalayer_events: true }), { ok: true, turnsOn: true });
+  assert.strictEqual(flags.requestTurnsIntegrationsOn({ ga4_enabled: 'yes' }).ok, false);
+  assert.strictEqual(flags.requestTurnsIntegrationsOn({ datalayer_events: 1 }).status, 400);
 }
 
 async function column(db, name) {
