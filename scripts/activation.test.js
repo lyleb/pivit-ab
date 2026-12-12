@@ -955,8 +955,20 @@ async function main() {
   assert.ok(snippetText.includes("pivit.activate('exp-hold');"));
   assert.ok(snippetText.includes('window.pivit = window.pivit || [];'));
   assert.ok(ui.activationStartText('manual', '').includes('pivit.activate'));
+  assert.strictEqual(ui.activationHint('page_load'), 'The test starts when the address matches.');
+  assert.ok(!ui.activationHint('page_load').includes('usual setting'));
+  assert.ok(ui.activationHint('manual').includes('pivit.activate'));
+  assert.ok(ui.activationHint('element').includes('whole visit'));
   assert.ok(ui.activationHint('js_condition').includes('10 minutes'));
   assert.ok(ui.activationHint('js_condition').includes('page JavaScript'));
+  assert.strictEqual(ui.manualActivationOffered({ superadmin: true }, 'page_load'), true);
+  assert.strictEqual(ui.manualActivationOffered({ superadmin: true, membership: 'owner' }, 'page_load'), true);
+  assert.strictEqual(ui.manualActivationOffered({ membership: 'owner' }, 'page_load'), false);
+  assert.strictEqual(ui.manualActivationOffered({ membership: 'member' }, 'element'), false);
+  assert.strictEqual(ui.manualActivationOffered({ membership: 'collaborator' }, 'js_condition'), false);
+  assert.strictEqual(ui.manualActivationOffered({ membership: 'owner' }, 'manual'), true);
+  assert.strictEqual(ui.manualActivationOffered(null, 'manual'), true);
+  assert.strictEqual(ui.manualActivationOffered(null, 'page_load'), false);
 
   const help = fs.readFileSync(path.join(__dirname, '../public/help.html'), 'utf8');
   const helpDoc = fs.readFileSync(path.join(__dirname, '../docs/help.md'), 'utf8');

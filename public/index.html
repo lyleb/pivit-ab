@@ -377,7 +377,16 @@
   .wizard-primary label { margin-top: 0; }
   .wizard-primary .site-picker { margin: 0; }
   .wizard-primary .site-picker select { max-width: none; }
-  .wizard-installed { margin: 0 0 12px; }
+  .wizard-installed { margin: 0 0 14px; }
+  button.wizard-installed-btn {
+    display: inline-flex; align-items: center; justify-content: flex-start; gap: 10px;
+    margin: 0; padding: 2px; background: transparent; border: none; border-radius: 8px;
+    color: var(--ink); font-weight: 750; font-size: 1.05em; letter-spacing: -0.015em;
+    cursor: pointer; text-align: left;
+  }
+  button.wizard-installed-btn:hover { background: transparent; color: var(--ink); }
+  button.wizard-installed-btn:focus-visible { outline: 2px solid var(--indigo); outline-offset: 3px; }
+  .wizard-installed-label { font-weight: 750; }
   .wizard-advanced .accordion-body > label:first-child { margin-top: 0; }
   .wizard-actions { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-top: 22px; }
   .summary dt { color: var(--text-muted); font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 14px; }
@@ -1128,7 +1137,10 @@
       </div>
       <div class="steps" id="wizard-steps"></div>
       <p id="wizard-snippet-installed" class="wizard-installed" hidden>
-        <button type="button" class="linkish" id="wizard-snippet-installed-btn" aria-haspopup="dialog">Snippet installed ✓</button>
+        <button type="button" class="wizard-installed-btn" id="wizard-snippet-installed-btn" aria-haspopup="dialog">
+          <span class="plan-free-tick" aria-hidden="true"></span>
+          <span class="wizard-installed-label">Snippet installed</span>
+        </button>
       </p>
       <div class="card wizard-card" id="wizard-card">
         <p id="wizard-domain-warning" class="banner" role="status" hidden></p>
@@ -1157,7 +1169,7 @@
             <option value="live">Live</option>
             <option value="demo">Demo</option>
           </select>
-          <p class="hint" id="wizard-type-hint">Live tests count real visitors and wait at least 14 days. A demo test uses test traffic only, a fixed sample of 100 visitors per variant, and skips that wait. Skipping it is only allowed for a demo test, and a demo test cannot be switched to live.</p>
+          <p class="hint" id="wizard-type-hint">Live tests count real visitors and wait at least 14 days.</p>
           <label for="wizard-match">Match</label>
           <select id="wizard-match">
             <option value="contains">Contains</option>
@@ -1168,15 +1180,14 @@
           <p class="hint" id="wizard-match-hint">Contains. The test runs on any page whose address includes this text.</p>
           <label for="wizard-element">Only run when this element is on the page</label>
           <input id="wizard-element" placeholder='button[name="add"]' spellcheck="false" autocomplete="off">
-          <p class="hint" id="wizard-element-hint">Optional. The URL rule still applies. For example, <span class="mono">button[name="add"]</span> or <span class="mono">.product-form__submit</span>. This looks for about four seconds. It is not used when the test starts because an element appears.</p>
+          <p class="hint" id="wizard-element-hint">Optional. The URL rule still applies. For example, <span class="mono">button[name="add"]</span> or <span class="mono">.product-form__submit</span>.</p>
           <label for="wizard-activation">Start the test when…</label>
           <select id="wizard-activation">
             <option value="page_load">the page loads</option>
             <option value="element">this element appears</option>
             <option value="js_condition">a JavaScript condition is true</option>
-            <option value="manual">the page calls pivit.activate</option>
           </select>
-          <p class="hint" id="wizard-activation-hint">The test starts when the address matches. This is the usual setting, and it is how tests work today.</p>
+          <p class="hint" id="wizard-activation-hint">The test starts when the address matches.</p>
           <div id="wizard-activation-wrap" hidden>
             <label for="wizard-activation-value">Element that starts the test</label>
             <input id="wizard-activation-value" placeholder="#step-payment" spellcheck="false" autocomplete="off">
@@ -1198,7 +1209,7 @@
           </div>
           <label for="wizard-hosts">Site domain(s)</label>
           <textarea id="wizard-hosts" class="hosts" placeholder="example.com" spellcheck="false"></textarea>
-          <p class="hint">Sites this experiment may run on. Separate extra domains with a comma or a new line. www and the bare domain count as the same.</p>
+          <p class="hint">Sites this experiment may run on.</p>
           <label for="wizard-client">Viewer (optional)</label>
           <select id="wizard-client"><option value="">None — internal only</option></select>
           <div id="wizard-integration-fields">
@@ -1207,7 +1218,7 @@
             <label class="check" for="wizard-datalayer"><input type="checkbox" id="wizard-datalayer"> Count dataLayer events</label>
             <p class="hint" id="wizard-datalayer-hint" hidden></p>
           </div>
-          <p class="hint" id="wizard-integrations-owner" hidden>An Owner sets Send to GA4 and dataLayer events.</p>
+          <p class="hint" id="wizard-integrations-owner" hidden></p>
             </div>
           </details>
           <p id="wizard-lock-hint" class="hint" hidden>You can change the name, the page, the site, the match, and the rest of this step. The test type stays as it was when the test was first saved. A demo test cannot be switched to live, and a live test cannot be turned into a demo. The same details can be changed later with Edit basics, or in Settings.</p>
@@ -3019,7 +3030,7 @@ function paintWizardIntegrations() {
   const note = document.getElementById('wizard-integrations-owner');
   const maySet = wizardMaySetIntegrations();
   if (fields) fields.hidden = !maySet;
-  if (note) note.hidden = maySet;
+  if (note) note.hidden = true;
   if (!maySet) return;
   const site = siteById(wizardResolvedSiteId() || chosenSiteId);
   const persisted = !!wizard.expId;
@@ -4428,6 +4439,32 @@ function knownActivationType(type) {
   return 'page_load';
 }
 
+function manualActivationOptionHtml(currentType) {
+  const offered = !UI.manualActivationOffered || UI.manualActivationOffered(sessionMe, currentType);
+  if (!offered) return '';
+  const selected = currentType === 'manual' ? ' selected' : '';
+  return `<option value="manual"${selected}>the page calls pivit.activate</option>`;
+}
+
+function syncManualActivationOption(select, currentType) {
+  if (!select) return;
+  const offered = !UI.manualActivationOffered || UI.manualActivationOffered(sessionMe, currentType);
+  let existing = null;
+  for (let i = 0; i < select.options.length; i += 1) {
+    if (select.options[i].value === 'manual') existing = select.options[i];
+  }
+  if (!offered) {
+    if (existing) existing.remove();
+    return;
+  }
+  if (!existing) {
+    const option = document.createElement('option');
+    option.value = 'manual';
+    option.textContent = 'the page calls pivit.activate';
+    select.appendChild(option);
+  }
+}
+
 function activationMetaHtml(exp) {
   if (!exp) return '';
   if (exp.activation_type === 'element' && exp.activation_value) {
@@ -4465,7 +4502,7 @@ function syncActivationInputs(prefix) {
   if (legacyHint) {
     legacyHint.textContent = type === 'element'
       ? 'This test starts when an element appears, so that element is the one that counts. The older four-second rule is not used. Saving clears a selector left in this box.'
-      : 'Optional. The URL rule still applies. For example, button[name="add"] or .product-form__submit. This looks for about four seconds. It is not used when the test starts because an element appears.';
+      : 'Optional. The URL rule still applies. For example, button[name="add"] or .product-form__submit.';
   }
   if (type === 'manual') fillManualActivation(prefix);
 }
@@ -4867,13 +4904,13 @@ function renderDetail() {
         <p class="hint" id="settings-match-hint"></p>
         <label for="settings-element">Only run when this element is on the page</label>
         <input id="settings-element" spellcheck="false" autocomplete="off" placeholder='button[name="add"]' value="${activationType === 'element' ? '' : UI.escapeHtml(exp.element_selector || '')}">
-        <p class="hint" id="settings-element-hint">Optional. The URL rule still applies. For example, <span class="mono">button[name="add"]</span> or <span class="mono">.product-form__submit</span>. This looks for about four seconds. It is not used when the test starts because an element appears.</p>
+        <p class="hint" id="settings-element-hint">Optional. The URL rule still applies. For example, <span class="mono">button[name="add"]</span> or <span class="mono">.product-form__submit</span>.</p>
         <label for="settings-activation">Start the test when…</label>
         <select id="settings-activation">
           <option value="page_load"${activationType === 'page_load' ? ' selected' : ''}>the page loads</option>
           <option value="element"${activationType === 'element' ? ' selected' : ''}>this element appears</option>
           <option value="js_condition"${activationType === 'js_condition' ? ' selected' : ''}>a JavaScript condition is true</option>
-          <option value="manual"${activationType === 'manual' ? ' selected' : ''}>the page calls pivit.activate</option>
+          ${manualActivationOptionHtml(activationType)}
         </select>
         <p class="hint" id="settings-activation-hint"></p>
         <div id="settings-activation-wrap"${activationType === 'element' ? '' : ' hidden'}>
@@ -7026,7 +7063,7 @@ function updateWizardTypeHint() {
     hint.textContent = 'Demo. Test traffic only (pivit_qa, is_test and v_pt). Real visitors are ignored and are not bucketed. The planned sample is fixed at 100 visitors per variant. ' + UI.demoRuntimeNote() + ' A demo test cannot be switched to live.';
     return;
   }
-  hint.textContent = 'Live tests count real visitors and wait at least 14 days. A demo test uses test traffic only, a fixed sample of 100 visitors per variant, and skips that wait. Skipping it is only allowed for a demo test, and a demo test cannot be switched to live.';
+  hint.textContent = 'Live tests count real visitors and wait at least 14 days.';
 }
 
 function readWizardBasics() {
@@ -7134,7 +7171,9 @@ function paintWizardInstalled() {
   line.hidden = !skipped;
   const button = document.getElementById('wizard-snippet-installed-btn');
   if (button) {
-    button.textContent = UI.SNIPPET_INSTALLED_LINE || 'Snippet installed ✓';
+    const label = button.querySelector('.wizard-installed-label');
+    const text = UI.SNIPPET_INSTALLED_LINE || 'Snippet installed';
+    if (label) label.textContent = text;
     button.dataset.siteId = skipped ? (wizardResolvedSiteId() || '') : '';
   }
 }
@@ -7164,6 +7203,9 @@ function wizardAdvancedShouldOpen() {
 }
 
 async function renderWizard() {
+  const earlyActivation = document.getElementById('wizard-activation');
+  syncManualActivationOption(earlyActivation, wizard.activationType);
+  if (earlyActivation) earlyActivation.value = knownActivationType(wizard.activationType);
   await ensureAccountSites();
   if (wizard.step === 4 && wizardInstallSkipped()) {
     wizard.step = 5;
@@ -7183,6 +7225,7 @@ async function renderWizard() {
   const elementField = document.getElementById('wizard-element');
   if (elementField) elementField.value = wizard.elementSelector || '';
   const activationType = document.getElementById('wizard-activation');
+  syncManualActivationOption(activationType, wizard.activationType);
   if (activationType) activationType.value = knownActivationType(wizard.activationType);
   const activationValue = document.getElementById('wizard-activation-value');
   if (activationValue) activationValue.value = wizard.activationType === 'element' ? (wizard.activationValue || '') : '';
