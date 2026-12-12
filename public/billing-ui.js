@@ -75,9 +75,9 @@
   function planStepHtml(model) {
     if (!model || !model.show) return '';
     if (model.mode === 'free') {
-      return `<section class="card plan-step" id="plan-step-card">
+      return `<section class="card plan-step plan-step-free" id="plan-step-card">
         <h2>Plan and card</h2>
-        <p>This test is free. No card needed.</p>
+        <p class="plan-free"><span class="plan-free-tick" aria-hidden="true"></span><span>This test is free. No card needed.</span></p>
       </section>`;
     }
     if (model.mode === 'closed') {

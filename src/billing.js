@@ -94,6 +94,21 @@ async function markFreeTest(client, accountId, experimentId, testType) {
   return true;
 }
 
+// Display only. The account is still on the free first test when there is no
+// non-demo experiment yet, or exactly one and it is the free plan (or still
+// unmarked, which isFirstLiveTest also treats as the first live test). A
+// second non-demo experiment, or any paid plan, is past that.
+function freeTestOnlyFromRows(rows) {
+  const live = (rows || []).filter((row) => {
+    const type = row && row.test_type ? row.test_type : 'live';
+    return type !== 'demo';
+  });
+  if (live.length > 1) return false;
+  if (live.length === 0) return true;
+  const plan = live[0].billing_plan;
+  return plan == null || plan === '' || plan === 'free';
+}
+
 async function isFirstLiveTest(experiment) {
   if (!experiment || experiment.test_type === 'demo') return false;
   if (experiment.billing_plan === 'free') return true;
@@ -1012,6 +1027,7 @@ module.exports = {
   setStripeFactory,
   stripeClient,
   markFreeTest,
+  freeTestOnlyFromRows,
   isFirstLiveTest,
   liveStartBlock,
   loadExperiment,

@@ -69,6 +69,17 @@
   .page h1[tabindex="-1"]:focus { outline: none; }
   .plan-step a { color: #c4b6ff; }
   .plan-step a:hover { color: #fff; }
+  /* A few pixels of daylight under the health cards, before Plan and card. */
+  #health-panel { margin-bottom: 20px; }
+  .plan-free { display: flex; align-items: center; gap: 10px; margin: 0; }
+  .plan-free-tick {
+    flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%;
+    background: rgba(2, 222, 181, 0.14); border: 1px solid rgba(2, 184, 149, 0.5);
+    color: var(--mint); display: grid; place-items: center; font-weight: 700; line-height: 1;
+  }
+  .plan-free-tick::before { content: "✓"; }
+  .peek-banner.owner-note { margin: 16px 0; }
+  #exp-list-table button.btn-primary { box-shadow: 0 8px 28px -10px rgba(86, 53, 251, 0.8); }
   .plan-options { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
   .plan-option { display: flex; gap: 12px; align-items: flex-start; justify-content: flex-start; text-align: left; border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
   .plan-option input { width: auto; flex: 0 0 auto; margin: 3px 0 0; padding: 0; }
@@ -1856,6 +1867,7 @@ let clientsCache = [];
 let experimentsCache = [];
 let experimentsLoaded = false;
 let accountSites = [];
+let accountFreeTestOnly = false;
 let accountSitesLoaded = false;
 let accountSitesLoad = null;
 let chosenSiteId = '';
@@ -2890,6 +2902,9 @@ function applyAccountSites(setup) {
     || (setup && setup.site ? [setup.site] : []);
   accountSites = sites;
   accountSitesLoaded = true;
+  if (setup && Object.prototype.hasOwnProperty.call(setup, 'free_test_only')) {
+    accountFreeTestOnly = setup.free_test_only === true;
+  }
   const remembered = setup && setup.site ? setup.site.id : '';
   const choice = UI.siteChoiceState(sites, remembered);
   chosenSiteId = choice.site ? choice.site.id : '';
@@ -3108,9 +3123,10 @@ function paintSitesCard(sites) {
   const addForm = document.getElementById('sites-add-form');
   const signalsHelp = document.getElementById('sites-signals-help');
   const signalsAgency = document.getElementById('sites-signals-agency');
-  if (signalsHelp && !signalsHelp.textContent) signalsHelp.textContent = UI.SIGNALS_HELP;
+  const freeOnly = accountFreeTestOnly === true;
+  if (signalsHelp) signalsHelp.textContent = freeOnly ? UI.PAID_FEATURES_NOTE : UI.SIGNALS_HELP;
   if (signalsAgency) {
-    const agencyOn = (sites || []).some((site) => site.signals_account_enabled === true);
+    const agencyOn = !freeOnly && (sites || []).some((site) => site.signals_account_enabled === true);
     signalsAgency.hidden = !agencyOn;
     signalsAgency.textContent = agencyOn ? UI.SIGNALS_AGENCY_NOTE : '';
   }
@@ -3119,7 +3135,7 @@ function paintSitesCard(sites) {
   if (addForm) addForm.hidden = readOnly;
   // Home checks the snippet every few seconds. Rebuilding the cards each time
   // closed Edit and Remove while they were open, so a click never landed.
-  const signature = (readOnly ? '1' : '0') + '\n' + siteListSignature(sites);
+  const signature = (readOnly ? '1' : '0') + (freeOnly ? '\nfree' : '\nfull') + '\n' + siteListSignature(sites);
   if (list.dataset.sites === signature) return;
   list.dataset.sites = signature;
   if (!sites.length) {
@@ -3133,7 +3149,7 @@ function paintSitesCard(sites) {
     const warning = site.conflict
       ? `<p class="banner" role="status">${UI.escapeHtml(UI.DOMAIN_IN_USE_WARNING)}</p>`
       : '';
-    const ga4 = integrationStatusHtml(site);
+    const ga4 = freeOnly ? '' : integrationStatusHtml(site);
     const sampleNote = UI.signalsSampleNote(site.signals_sample_rate);
     const sampleHtml = sampleNote === 'Sample rate: every visit'
       ? ''
@@ -3141,7 +3157,7 @@ function paintSitesCard(sites) {
     const signalsControl = UI.collaboratorKind(sessionMe)
       ? ''
       : `<label class="check" for="signals-site-${UI.escapeHtml(site.id)}"><input type="checkbox" id="signals-site-${UI.escapeHtml(site.id)}" data-signals-enabled${site.signals_enabled === true ? ' checked' : ''}${readOnly ? ' disabled' : ''}> Signals</label>`;
-    const signalsSwitch = `<div class="site-signals phone-hide" data-signals-form="${UI.escapeHtml(site.id)}">
+    const signalsSwitch = freeOnly ? '' : `<div class="site-signals phone-hide" data-signals-form="${UI.escapeHtml(site.id)}">
           ${signalsControl}
           ${sampleHtml}
           <button type="button" class="btn-ghost" data-signals-open="${UI.escapeHtml(site.id)}">Visits</button>
@@ -4182,7 +4198,7 @@ async function loadExperimentList() {
       <td class="phone-extra" data-label="Viewer">${UI.escapeHtml(client)}</td>
       <td class="phone-extra" data-label="Variants">${exp.variant_count}</td>
       <td class="hint card-result" data-label="Result" data-signal-for="${exp.id}">${exp.status === 'draft' ? 'No data yet' : '…'}</td>
-      <td class="card-action" data-label="Open"><button type="button" class="btn-ghost" data-open="${exp.id}">Open</button></td>
+      <td class="card-action" data-label="Open"><button type="button" class="btn btn-primary" data-open="${exp.id}">Open</button></td>
     </tr>`;
   }).join('');
   table.classList.add('is-visible');
@@ -4581,6 +4597,56 @@ async function reloadDetail() {
   loadExperimentList();
 }
 
+function testTrafficToolsMarkup(exp) {
+  if (!sessionMe || sessionMe.superadmin !== true) return '';
+  const open = canEditExperiment(exp);
+  const head = open
+    ? `<p class="phone-only-note" role="note" data-desktop-only="Managing test traffic"></p>
+      <details class="card test-traffic-tools phone-hide" id="test-traffic-card">
+        <summary>Test traffic tools</summary>
+        <div class="accordion-body">`
+    : '<div hidden id="test-traffic-card">';
+  const tail = open ? '</div></details>' : '</div>';
+  const body = `${UI.isDemoTest(exp) ? `<p class="hint" style="margin-top:0;">This demo test counts test traffic only. The table, the chart and the verdict are that result. Real visitors are ignored and are not bucketed. ${UI.escapeHtml(UI.demoRuntimeNote())}</p>` : `<p class="hint" style="margin-top:0;">Test traffic is left out of the table, the chart, the trend and the CSV. Include test traffic puts it back. Remove hides it until you restore it. Nothing here is deleted.</p>
+        <section id="test-results-panel" aria-labelledby="test-results-title">
+          <h3 id="test-results-title">Test traffic results</h3>
+          <div class="test-data-banner"><strong>Test data only.</strong> Real visitors are not shown. Opening this does not count as an early look, and it is not the verdict.</div>
+          <div id="test-results-body"><p class="hint">Loading test traffic…</p></div>
+          <div class="inline-actions" style="margin-top:12px;">
+            <button type="button" class="btn-ghost" data-action="export-test">Export test traffic CSV</button>
+          </div>
+        </section>
+        <label class="test-toggle" for="include-test-traffic">
+          <input type="checkbox" id="include-test-traffic"${includeTestTraffic ? ' checked' : ''}>
+          Include test traffic
+        </label>`}
+        ${UI.canClearTestTraffic(sessionMe) ? `<div class="inline-actions" style="margin-top:12px;">
+          <button type="button" data-action="test-traffic" data-mode="all" data-direction="remove">Clear test traffic</button>
+          <button type="button" class="btn-ghost" data-action="test-traffic" data-mode="all" data-direction="restore">Undo</button>
+        </div>
+        <p class="hint">Clear test traffic hides every pivit_qa, is_test and v_pt visitor. Nothing is deleted. Undo puts them back.</p>` : ''}
+        <div class="inline-actions" style="margin-top:12px;">
+          <button type="button" class="btn-ghost" data-action="test-traffic" data-mode="test" data-direction="remove">Remove test traffic</button>
+          <button type="button" class="btn-ghost" data-action="test-traffic" data-mode="test" data-direction="restore">Restore test traffic</button>
+        </div>
+        <label for="test-visitor-prefix">Visitor ID prefix</label>
+        <input id="test-visitor-prefix" placeholder="v_ptmuyez2tm_" spellcheck="false" autocomplete="off">
+        <p class="hint">The count is shown before anything is hidden. Underscores are matched exactly.</p>
+        <div class="inline-actions">
+          <button type="button" class="btn-ghost" data-action="test-traffic" data-mode="prefix" data-direction="remove">Remove this prefix</button>
+          <button type="button" class="btn-ghost" data-action="test-traffic" data-mode="prefix" data-direction="restore">Restore this prefix</button>
+        </div>
+        <h3 style="margin-top:18px;">Log</h3>
+        <p id="test-audit-msg" class="hint">Loading…</p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Test traffic log (scrolls sideways)">
+          <table id="test-audit-table" style="display:none">
+            <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Criteria</th><th class="num">Visitors</th><th class="num">Events</th></tr></thead>
+            <tbody id="test-audit-body"></tbody>
+          </table>
+        </div>`;
+  return head + body + tail;
+}
+
 function renderDetail() {
   const exp = currentDetail;
   const activationType = exp.activation_type === 'element' || exp.activation_type === 'js_condition' || exp.activation_type === 'manual'
@@ -4776,48 +4842,7 @@ function renderDetail() {
         <div id="srm-panel" class="srm-early">Checking the split…</div>
       </div>
       <div id="change-applied-panel"></div>
-      ${canEditExperiment(exp) ? `<p class="phone-only-note" role="note" data-desktop-only="Managing test traffic"></p>
-      <details class="card test-traffic-tools phone-hide" id="test-traffic-card">
-        <summary>Test traffic tools</summary>
-        <div class="accordion-body">` : '<div hidden id="test-traffic-card">'}
-        ${UI.isDemoTest(exp) ? `<p class="hint" style="margin-top:0;">This demo test counts test traffic only. The table, the chart and the verdict are that result. Real visitors are ignored and are not bucketed. ${UI.escapeHtml(UI.demoRuntimeNote())}</p>` : `<p class="hint" style="margin-top:0;">Test traffic is left out of the table, the chart, the trend and the CSV. Include test traffic puts it back. Remove hides it until you restore it. Nothing here is deleted.</p>
-        <section id="test-results-panel" aria-labelledby="test-results-title">
-          <h3 id="test-results-title">Test traffic results</h3>
-          <div class="test-data-banner"><strong>Test data only.</strong> Real visitors are not shown. Opening this does not count as an early look, and it is not the verdict.</div>
-          <div id="test-results-body"><p class="hint">Loading test traffic…</p></div>
-          <div class="inline-actions" style="margin-top:12px;">
-            <button type="button" class="btn-ghost" data-action="export-test">Export test traffic CSV</button>
-          </div>
-        </section>
-        <label class="test-toggle" for="include-test-traffic">
-          <input type="checkbox" id="include-test-traffic"${includeTestTraffic ? ' checked' : ''}>
-          Include test traffic
-        </label>`}
-        ${UI.canClearTestTraffic(sessionMe) ? `<div class="inline-actions" style="margin-top:12px;">
-          <button type="button" data-action="test-traffic" data-mode="all" data-direction="remove">Clear test traffic</button>
-          <button type="button" class="btn-ghost" data-action="test-traffic" data-mode="all" data-direction="restore">Undo</button>
-        </div>
-        <p class="hint">Clear test traffic hides every pivit_qa, is_test and v_pt visitor. Nothing is deleted. Undo puts them back.</p>` : ''}
-        <div class="inline-actions" style="margin-top:12px;">
-          <button type="button" class="btn-ghost" data-action="test-traffic" data-mode="test" data-direction="remove">Remove test traffic</button>
-          <button type="button" class="btn-ghost" data-action="test-traffic" data-mode="test" data-direction="restore">Restore test traffic</button>
-        </div>
-        <label for="test-visitor-prefix">Visitor ID prefix</label>
-        <input id="test-visitor-prefix" placeholder="v_ptmuyez2tm_" spellcheck="false" autocomplete="off">
-        <p class="hint">The count is shown before anything is hidden. Underscores are matched exactly.</p>
-        <div class="inline-actions">
-          <button type="button" class="btn-ghost" data-action="test-traffic" data-mode="prefix" data-direction="remove">Remove this prefix</button>
-          <button type="button" class="btn-ghost" data-action="test-traffic" data-mode="prefix" data-direction="restore">Restore this prefix</button>
-        </div>
-        <h3 style="margin-top:18px;">Log</h3>
-        <p id="test-audit-msg" class="hint">Loading…</p>
-        <div class="table-scroll" tabindex="0" role="region" aria-label="Test traffic log (scrolls sideways)">
-          <table id="test-audit-table" style="display:none">
-            <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Criteria</th><th class="num">Visitors</th><th class="num">Events</th></tr></thead>
-            <tbody id="test-audit-body"></tbody>
-          </table>
-        </div>
-        ${canEditExperiment(exp) ? '</div></details>' : '</div>'}
+      ${testTrafficToolsMarkup(exp)}
     </div>
 
     <div data-tab-panel="settings" hidden>
@@ -6378,8 +6403,8 @@ async function loadOwnerSnapshotNote(expId) {
   const panel = document.getElementById('plan-panel');
   if (!panel || !result.ok || !result.data || !result.data.owner_note) return;
   const note = document.createElement('div');
-  note.className = 'peek-banner';
-  note.innerHTML = `<strong>Owner note.</strong> ${UI.escapeHtml(result.data.owner_note)}`;
+  note.className = 'peek-banner owner-note';
+  note.innerHTML = UI.snapshotNoteHtml(result.data.owner_note, sessionMe);
   panel.prepend(note);
 }
 
