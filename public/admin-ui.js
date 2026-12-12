@@ -1853,7 +1853,7 @@
   }
 
   const ACTIVATION_HINTS = {
-    page_load: 'The test starts when the address matches. This is the usual setting, and it is how tests work today.',
+    page_load: 'The test starts when the address matches.',
     element: 'pivitlab watches for this element for the whole visit. The visitor is counted only after it appears. Visitors who never see it are left out. A selector saved under Only run when this element is on the page is not used for this start.',
     js_condition: 'pivitlab checks this expression when the page changes, and every half a second, for up to 10 minutes. A condition that throws does not break the page. After repeated errors, checking stops and one message is written to the console. Only someone who can write page JavaScript can set or change this. pivitlab checks that when you save.',
     manual: 'The visitor is counted only after the page calls pivit.activate with this test\'s key. The call can be queued before the snippet loads. Preview still shows the variant straight away. Test traffic rules are unchanged.',
@@ -1861,6 +1861,15 @@
 
   function activationHint(type) {
     return ACTIVATION_HINTS[type] || ACTIVATION_HINTS.page_load;
+  }
+
+  // Owners, Members and collaborators start a test when the page loads, when
+  // an element appears, or when a JavaScript condition is true. pivit.activate
+  // stays with the platform admin. A test that already uses it still offers
+  // the option, so opening it does not clear the saved start.
+  function manualActivationOffered(me, currentType) {
+    if (me && me.superadmin === true) return true;
+    return currentType === 'manual';
   }
 
   function activationStartText(type, value) {
@@ -2097,7 +2106,7 @@
     return routeFocusKey(fromHash) !== to;
   }
 
-  const SNIPPET_INSTALLED_LINE = 'Snippet installed ✓';
+  const SNIPPET_INSTALLED_LINE = 'Snippet installed';
 
   function wizardSkipsInstall(site) {
     return !!(site && site.verified === true);
@@ -2351,6 +2360,7 @@
     signalsTableHtml,
     GA4_ADMIN_HELP,
     activationHint,
+    manualActivationOffered,
     activationStartText,
     manualActivationSnippet,
     ga4UptakeText,
