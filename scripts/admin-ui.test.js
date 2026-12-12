@@ -618,6 +618,23 @@ assert.strictEqual(
   ui.SIGNALS_HELP,
   'Signals counts visits, top pages and sources. It respects the site\'s cookie consent. It is a £10 a month bolt-on.'
 );
+assert.strictEqual(ui.PAID_FEATURES_NOTE, 'Signals, GA4 and dataLayer events come with paid tests.');
+assert.strictEqual(ui.snapshotNoteHtml('', { superadmin: false }), '');
+assert.strictEqual(
+  ui.snapshotNoteHtml(ui.FUTILITY_FLAGGED_NOTE, { superadmin: false }),
+  ui.FUTILITY_PUBLIC_NOTE
+);
+assert.strictEqual(
+  ui.snapshotNoteHtml(ui.FUTILITY_FLAGGED_NOTE.replace(/\u201c|\u201d/g, '"'), { membership: 'owner' }),
+  ui.FUTILITY_PUBLIC_NOTE
+);
+const adminFutility = ui.snapshotNoteHtml(ui.FUTILITY_FLAGGED_NOTE, { superadmin: true });
+assert.ok(adminFutility.startsWith('<strong>Owner note.</strong> '));
+assert.ok(adminFutility.includes('second day'));
+assert.ok(!adminFutility.includes(ui.FUTILITY_PUBLIC_NOTE));
+const otherNote = ui.snapshotNoteHtml('May end inconclusive. This note is only on your dashboard.', { superadmin: false });
+assert.ok(otherNote.startsWith('<strong>Owner note.</strong> '));
+assert.ok(otherNote.includes('May end inconclusive.'));
 assert.strictEqual(ui.SIGNALS_WAITING, 'Data appears here once visits come in.');
 assert.ok(ui.SIGNALS_OFF_MEMBER.includes('Owner'));
 assert.strictEqual(ui.signalsSampleNote(1), 'Sample rate: every visit');
@@ -784,6 +801,15 @@ assert.ok(usersType.includes('>Owner</option>'));
 assert.ok(usersType.includes('>Member</option>'));
 assert.ok(dashboard.includes('id="sites-signals-help"'));
 assert.ok(dashboard.includes('UI.SIGNALS_HELP'));
+assert.ok(dashboard.includes('UI.PAID_FEATURES_NOTE'));
+assert.ok(dashboard.includes('free_test_only'));
+assert.ok(dashboard.includes('UI.snapshotNoteHtml'));
+assert.ok(dashboard.includes('class="btn btn-primary" data-open='));
+assert.ok(dashboard.includes('function testTrafficToolsMarkup'));
+assert.ok(dashboard.includes('sessionMe.superadmin !== true'));
+assert.ok(dashboard.includes('.plan-free-tick'));
+assert.ok(dashboard.includes('#health-panel { margin-bottom: 20px; }'));
+assert.ok(dashboard.includes('.peek-banner.owner-note { margin: 16px 0; }'));
 assert.ok(!dashboard.includes('Pivitlab'));
 
 assert.strictEqual(ui.PHONE_BASICS_QUERY, '(max-width: 720px)');

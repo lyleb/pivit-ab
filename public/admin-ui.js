@@ -479,6 +479,23 @@
     return name ? `${name} · ${kind}` : kind;
   }
 
+  const FUTILITY_FLAGGED_NOTE = 'Futility was flagged today. The viewer sees \u201cUnlikely to finish in time\u201d only after a second day in a row. It does not say which version is ahead.';
+  const FUTILITY_PUBLIC_NOTE = 'Unlikely to finish in time at current traffic.';
+
+  function plainNote(text) {
+    return String(text || '').replace(/[\u201c\u201d]/g, '"').replace(/[\u2018\u2019]/g, "'").trim();
+  }
+
+  // The stored owner note explains the two-day rule. A platform admin still
+  // sees that. Everyone else gets the short line, with no "Owner note" label.
+  function snapshotNoteHtml(note, me) {
+    const text = String(note || '').trim();
+    if (!text) return '';
+    const flagged = plainNote(text) === plainNote(FUTILITY_FLAGGED_NOTE);
+    if (flagged && !(me && me.superadmin === true)) return escapeHtml(FUTILITY_PUBLIC_NOTE);
+    return '<strong>Owner note.</strong> ' + escapeHtml(text);
+  }
+
   function renderHealth(report) {
     if (!report || !report.show || !Array.isArray(report.checks)) return '';
     const cards = report.checks.map((check) => {
@@ -2113,6 +2130,7 @@
   }
 
   const SIGNALS_HELP = 'Signals counts visits, top pages and sources. It respects the site\'s cookie consent. It is a £10 a month bolt-on.';
+  const PAID_FEATURES_NOTE = 'Signals, GA4 and dataLayer events come with paid tests.';
   const SIGNALS_WAITING = 'Data appears here once visits come in.';
   const SIGNALS_OFF = 'Signals is off for this site.';
   const SIGNALS_OFF_MEMBER = 'Signals is off for this site. An Owner can switch it on.';
@@ -2222,6 +2240,9 @@
     canAddVariant,
     variantCapMessage,
     renderHealth,
+    snapshotNoteHtml,
+    FUTILITY_PUBLIC_NOTE,
+    FUTILITY_FLAGGED_NOTE,
     renderChangeApplied,
     revisionLabel,
     renderRevisionNotice,
@@ -2318,6 +2339,7 @@
     GA4_HELP,
     GA4_UNPAID_NOTE,
     SIGNALS_HELP,
+    PAID_FEATURES_NOTE,
     SIGNALS_WAITING,
     SIGNALS_OFF,
     SIGNALS_OFF_MEMBER,

@@ -13,6 +13,7 @@ const { markDomainConflict } = require('../auth-flow');
 const { newSiteKey } = require('../db/tenancy');
 const { recordAudit } = require('../audit');
 const { accountPaidPlan, parseGa4Update } = require('../ga4');
+const { freeTestOnlyFromRows } = require('../billing');
 const { parseDatalayerEventsUpdate } = require('../datalayer-events');
 const { buildGtmContainer } = require('../ga4-container');
 const { installCheckPayload, mayClearInstallNote, clearInstallNote } = require('../site-verify');
@@ -139,12 +140,21 @@ async function setupPayload(accountId, onlyIds) {
   const sites = await accountSites(accountId, onlyIds);
   const paid = await accountPaidPlan(db, accountId);
   const accountSignals = await accountSignalsOn(accountId);
+  const planRows = await db.query(
+    `SELECT test_type, billing_plan FROM experiments WHERE account_id = $1`,
+    [accountId]
+  );
+  // Account-wide, not limited to the sites this person can see. paid_plan and
+  // Signals already switched on stay as they are: those accounts are using
+  // the paid features, so the home card does not replace them with the note.
+  const freeTestOnly = freeTestOnlyFromRows(planRows.rows) && paid !== true && accountSignals !== true;
   const activeId = await rememberedSiteId(accountId);
   const site = chosenSite(sites, activeId);
   const facts = await checklistFacts(accountId, site ? site.id : null, onlyIds);
   const experiments = Number(facts.experiments) || 0;
   return {
     needs_setup: experiments === 0,
+    free_test_only: freeTestOnly,
     site_choice_required: siteChoiceRequired(sites, activeId),
     checklist: checklistFromFacts({
       hasSite: sites.length > 0,

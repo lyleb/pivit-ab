@@ -320,7 +320,10 @@ ui.endCardSave(save, saveButton);
 assert.strictEqual(save.inFlight, false);
 assert.strictEqual(saveButton.disabled, false);
 assert.strictEqual(ui.planStepModel({ kind: 'free', show: false }).show, false);
-assert.ok(ui.planStepHtml(ui.planStepModel({ kind: 'free', show: true, billing_enabled: true })).includes('No card needed'));
+const freeStep = ui.planStepHtml(ui.planStepModel({ kind: 'free', show: true, billing_enabled: true }));
+assert.ok(freeStep.includes('No card needed'));
+assert.ok(freeStep.includes('plan-free-tick'));
+assert.ok(freeStep.includes('aria-hidden="true"'));
 const table = ui.billingTableHtml([{
   id: '11111111-1111-1111-1111-111111111111',
   name: 'Homepage headline',
@@ -342,6 +345,24 @@ assert.ok(table.includes('4242'));
 assert.strictEqual(ui.poundsToPence('119.00'), 11900);
 assert.strictEqual(ui.poundsToPence('119'), 11900);
 assert.strictEqual(ui.poundsToPence('nope'), null);
+
+const { freeTestOnlyFromRows } = require('../src/billing');
+assert.strictEqual(freeTestOnlyFromRows([]), true);
+assert.strictEqual(freeTestOnlyFromRows([{ test_type: 'demo', billing_plan: 'getting_going' }]), true);
+assert.strictEqual(freeTestOnlyFromRows([{ test_type: 'live', billing_plan: 'free' }]), true);
+assert.strictEqual(freeTestOnlyFromRows([{ test_type: 'live', billing_plan: null }]), true);
+assert.strictEqual(freeTestOnlyFromRows([{ billing_plan: '' }]), true);
+assert.strictEqual(freeTestOnlyFromRows([{ billing_plan: 'getting_going' }]), false);
+assert.strictEqual(freeTestOnlyFromRows([{ billing_plan: 'going_places' }]), false);
+assert.strictEqual(freeTestOnlyFromRows([{ billing_plan: 'enterprise' }]), false);
+assert.strictEqual(freeTestOnlyFromRows([
+  { test_type: 'demo', billing_plan: null },
+  { test_type: 'live', billing_plan: 'free' },
+]), true);
+assert.strictEqual(freeTestOnlyFromRows([
+  { test_type: 'live', billing_plan: 'free' },
+  { test_type: 'live', billing_plan: null },
+]), false);
 
 assert.strictEqual(admin.canOpenBilling({ superadmin: true }), true);
 assert.strictEqual(admin.canOpenBilling({ superadmin: true, view_as: { id: 'x' } }), false);
