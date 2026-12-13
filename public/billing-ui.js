@@ -6,6 +6,12 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.BillingUI = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  // GET /api/setup sets billing_enabled from PIVIT_BILLING_ENABLED.
+  // Unset, or anything other than true, hides plans, prices and card steps.
+  function isBillingEnabled(setup) {
+    return !!(setup && setup.billing_enabled === true);
+  }
+
   function escapeHtml(value) {
     return String(value == null ? '' : value)
       .replace(/&/g, '&amp;')
@@ -237,6 +243,7 @@
   }
 
   return {
+    isBillingEnabled,
     escapeHtml,
     planStepModel,
     planStepHtml,

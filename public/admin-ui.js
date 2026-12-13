@@ -1844,7 +1844,11 @@
 
   const GA4_HELP = 'When this is switched on, pivitlab sends this site\'s GA4 an event called experience_impression each time a visitor is shown a variant, and again when a single-page app changes the address. The same page view is sent once. The event records the test name and id, and the variant name and id. GA4 also gets them together in exp_variant_string, which is the same shape VWO and Optimizely use. Register exp_variant_string as a custom dimension, then use it in a report or an exploration to compare variants. pivitlab uses the gtag or dataLayer already on the page. It does not load Google Analytics, and it does not set Google cookies. If the page has neither, nothing is sent. If the page uses Google Tag Manager, pivitlab pushes one dataLayer object and does not also call gtag, so the visit is not counted twice. Create a Data Layer Variable for each of exp_variant_string, experiment_id, experiment_name, variant_id and variant_name. Create a Custom Event trigger named experience_impression, and a GA4 Event tag that maps those parameters to the variables. A page that uses gtag.js and not Tag Manager still uses gtag. If Google Consent Mode is in use, the event is sent only when analytics storage is allowed. Preview links and visits with ?pivit_qa=1 are not sent.';
   const GA4_UNPAID_NOTE = 'Send to GA4 is included on paid plans. A Platform admin has to mark this agency as paid in pivitlab before it can be switched on.';
+  const GA4_UNPAID_NOTE_HIDDEN = 'A platform admin has to switch Send to GA4 on for this agency in pivitlab before it can be used.';
   const GA4_ADMIN_HELP = 'pivitlab has no priced plans yet. Paid plan is the switch that lets an agency use Send to GA4. The line above is how many sites have it switched on.';
+  const GA4_ADMIN_HELP_HIDDEN = 'Paid plan is the switch that lets an agency use Send to GA4. The line above is how many sites have it switched on.';
+  const GA4_OFF_PAID = 'Send to GA4 is on paid plans. This agency does not have it yet.';
+  const GA4_OFF_HIDDEN = 'Send to GA4 is not switched on for this agency yet.';
 
   function ga4UptakeText(count) {
     const n = Math.max(0, Math.round(Number(count) || 0));
@@ -2139,7 +2143,40 @@
   }
 
   const SIGNALS_HELP = 'Signals counts visits, top pages and sources. It respects the site\'s cookie consent. It is a £10 a month bolt-on.';
+  const SIGNALS_HELP_HIDDEN = 'Signals counts visits, top pages and sources. It respects the site\'s cookie consent.';
   const PAID_FEATURES_NOTE = 'Signals, GA4 and dataLayer events come with paid tests.';
+  const HECLR_RUN_LINE = 'Want us to run a test for you? See heclr.com.';
+  const HECLR_RUN_HTML = 'Want us to run a test for you? See <a href="https://heclr.com">heclr.com</a>.';
+
+  function signalsHelpText(billingOn) {
+    return billingOn === true ? SIGNALS_HELP : SIGNALS_HELP_HIDDEN;
+  }
+
+  function paidFeaturesNote(billingOn) {
+    return billingOn === true ? PAID_FEATURES_NOTE : HECLR_RUN_LINE;
+  }
+
+  function ga4UnpaidNote(billingOn) {
+    return billingOn === true ? GA4_UNPAID_NOTE : GA4_UNPAID_NOTE_HIDDEN;
+  }
+
+  function ga4AdminHelp(billingOn) {
+    return billingOn === true ? GA4_ADMIN_HELP : GA4_ADMIN_HELP_HIDDEN;
+  }
+
+  function ga4OffLine(billingOn) {
+    return billingOn === true ? GA4_OFF_PAID : GA4_OFF_HIDDEN;
+  }
+
+  // Sites help under the site list. html is set only for the heclr link,
+  // which is a fixed string. text is used for every other line.
+  function sitesSignalsHelp(billingOn, freeOnly) {
+    if (freeOnly) {
+      if (billingOn === true) return { html: '', text: PAID_FEATURES_NOTE };
+      return { html: HECLR_RUN_HTML, text: '' };
+    }
+    return { html: '', text: signalsHelpText(billingOn) };
+  }
   const SIGNALS_WAITING = 'Data appears here once visits come in.';
   const SIGNALS_OFF = 'Signals is off for this site.';
   const SIGNALS_OFF_MEMBER = 'Signals is off for this site. An Owner can switch it on.';
@@ -2347,8 +2384,18 @@
     teamSentLabel,
     GA4_HELP,
     GA4_UNPAID_NOTE,
+    GA4_UNPAID_NOTE_HIDDEN,
     SIGNALS_HELP,
+    SIGNALS_HELP_HIDDEN,
     PAID_FEATURES_NOTE,
+    HECLR_RUN_LINE,
+    HECLR_RUN_HTML,
+    signalsHelpText,
+    paidFeaturesNote,
+    ga4UnpaidNote,
+    ga4AdminHelp,
+    ga4OffLine,
+    sitesSignalsHelp,
     SIGNALS_WAITING,
     SIGNALS_OFF,
     SIGNALS_OFF_MEMBER,

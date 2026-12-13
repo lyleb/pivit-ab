@@ -1,6 +1,10 @@
 # Stripe setup for pivitlab
 
-Pay-after-test billing is in the app and **off**. A deploy does not call Stripe, does not ask for a card, and does not change who can start a test until you set the variables below. The homepage still shows the prices, with “excl. VAT” on the two paid plans.
+Pay-after-test billing is in the app and **off**. A deploy does not call Stripe, does not ask for a card, and does not change who can start a test until you set the variables below. Prices are not on the pivitlab homepage. Packages are on [heclr.com](https://heclr.com).
+
+## Hiding billing
+
+`PIVIT_BILLING_ENABLED` is the switch for every user-facing billing surface. Leave it unset, or set anything other than `true`, `1`, `yes` or `on`, and pivitlab hides plans, prices, the card step, Checkout and the billing portal. Starting a test does not ask for payment, including a second test and later ones. Checkout and portal routes answer 404 with “Billing is not available.” Set `PIVIT_BILLING_ENABLED=true` to bring today’s billing behaviour back. `BILLING_ENABLED` still has to be `true`, with both Stripe secrets, before Checkout opens. The platform admin Billing page stays available either way. The code, the webhook, the plans and the database columns are not removed.
 
 Use a [Stripe sandbox](https://docs.stripe.com/sandboxes) for the first pass. A sandbox is a separate test environment, not the live account and not the shared test mode. Do the live switch only after a sandbox payment has succeeded and a decline has failed cleanly. Do not put a live key in this repo.
 
@@ -15,7 +19,8 @@ Set these on the web service. Leave them unset until the Dashboard checklist is 
 | `STRIPE_SECRET_KEY` | Restricted key, prefix `rk_`. Not a secret key (`sk_`). |
 | `STRIPE_PUBLISHABLE_KEY` | Publishable key, prefix `pk_`. Hosted Checkout does not send it to the browser. Keep it with the other Stripe values. |
 | `STRIPE_WEBHOOK_SECRET` | Signing secret for `https://pivitlab.com/api/stripe/webhook`. |
-| `BILLING_ENABLED` | `true` to open the card step. Anything else, including unset, leaves billing off. |
+| `PIVIT_BILLING_ENABLED` | `true` to show billing again. Anything else, including unset, hides plans, prices and Checkout. | 
+| `BILLING_ENABLED` | `true` to open the card step, once `PIVIT_BILLING_ENABLED` is also on. Anything else, including unset, leaves Checkout closed. |
 | `VAT_TAX_RATE_ID` | Optional. A Stripe Tax Rate id (`txr_...`). When set, invoices use it. When unset, invoices have no VAT. |
 | `BILLING_NOTIFY_EMAIL` | Where card-saved and payment-failed notes go. Defaults to `info@pivitlab.com`. |
 

@@ -24,16 +24,24 @@ function savedEnv(names) {
 }
 
 const restore = savedEnv([
-  'BILLING_ENABLED', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET',
+  'BILLING_ENABLED', 'PIVIT_BILLING_ENABLED', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET',
   'STRIPE_PUBLISHABLE_KEY', 'VAT_TAX_RATE_ID', 'BILLING_NOTIFY_EMAIL',
 ]);
 delete process.env.BILLING_ENABLED;
+delete process.env.PIVIT_BILLING_ENABLED;
 delete process.env.STRIPE_SECRET_KEY;
 delete process.env.STRIPE_WEBHOOK_SECRET;
 delete process.env.VAT_TAX_RATE_ID;
 delete process.env.BILLING_NOTIFY_EMAIL;
 
 assert.strictEqual(config.billingEnabled(), false);
+assert.strictEqual(config.isBillingEnabled(), false);
+assert.strictEqual(config.isBillingEnabled({ PIVIT_BILLING_ENABLED: 'true' }), true);
+assert.strictEqual(config.isBillingEnabled({ PIVIT_BILLING_ENABLED: '1' }), true);
+assert.strictEqual(config.isBillingEnabled({ PIVIT_BILLING_ENABLED: 'yes' }), true);
+assert.strictEqual(config.isBillingEnabled({ PIVIT_BILLING_ENABLED: 'on' }), true);
+assert.strictEqual(config.isBillingEnabled({ PIVIT_BILLING_ENABLED: 'false' }), false);
+assert.strictEqual(config.isBillingEnabled({}), false);
 assert.strictEqual(config.checkoutReady(), false);
 assert.strictEqual(config.billingNotifyEmail(), 'info@pivitlab.com');
 process.env.BILLING_ENABLED = 'true';
@@ -319,6 +327,10 @@ assert.strictEqual(ui.beginCardSave(save, saveButton), false);
 ui.endCardSave(save, saveButton);
 assert.strictEqual(save.inFlight, false);
 assert.strictEqual(saveButton.disabled, false);
+assert.strictEqual(ui.isBillingEnabled({ billing_enabled: true }), true);
+assert.strictEqual(ui.isBillingEnabled({ billing_enabled: false }), false);
+assert.strictEqual(ui.isBillingEnabled({}), false);
+assert.strictEqual(ui.isBillingEnabled(null), false);
 assert.strictEqual(ui.planStepModel({ kind: 'free', show: false }).show, false);
 const freeStep = ui.planStepHtml(ui.planStepModel({ kind: 'free', show: true, billing_enabled: true }));
 assert.ok(freeStep.includes('No card needed'));
@@ -413,6 +425,75 @@ const setupDoc = fs.readFileSync(path.join(__dirname, '../docs/STRIPE_SETUP.md')
 assert.ok(setupDoc.includes('## Moving from sandbox to live'));
 assert.ok(setupDoc.includes('https://pivitlab.com/api/stripe/webhook'));
 assert.ok(setupDoc.includes('rk_live_'));
+assert.ok(setupDoc.includes('PIVIT_BILLING_ENABLED'));
+assert.ok(setupDoc.includes('## Hiding billing'));
 
-restore();
-console.log('billing tests passed');
+const { quietPublicHtml } = require('../src/billing-copy');
+const helpPage = fs.readFileSync(path.join(__dirname, '../public/help.html'), 'utf8');
+assert.strictEqual(quietPublicHtml(helpPage, { PIVIT_BILLING_ENABLED: 'true' }), helpPage);
+const quietHelp = quietPublicHtml(helpPage, {});
+assert.ok(!quietHelp.includes('£10'));
+assert.ok(!quietHelp.includes('paid plans'));
+assert.ok(!quietHelp.includes('marked the agency as paid'));
+assert.ok(quietHelp.includes('Signals counts visits, top pages and sources'));
+assert.ok(quietHelp.includes('A platform admin switches Send to GA4 on for an agency.'));
+
+const setupSrc = fs.readFileSync(path.join(__dirname, '../src/routes/setup.js'), 'utf8');
+assert.ok(setupSrc.includes('billing_enabled: isBillingEnabled()'));
+
+(async () => {
+  const billing = require('../src/billing');
+  delete process.env.PIVIT_BILLING_ENABLED;
+  process.env.BILLING_ENABLED = 'true';
+  process.env.STRIPE_SECRET_KEY = 'rk_test_example';
+  process.env.STRIPE_WEBHOOK_SECRET = 'whsec_example';
+  const experiment = {
+    id: '11111111-1111-1111-1111-111111111111',
+    test_type: 'live',
+    billing_plan: 'getting_going',
+    billing_status: 'none',
+    account_id: '22222222-2222-2222-2222-222222222222',
+  };
+  const hiddenCheckout = await billing.startCheckout({
+    experiment,
+    planId: 'getting_going',
+    country: 'GB',
+    postcode: 'SW1A 1AA',
+    consent: true,
+    email: 'ada@north.example',
+    name: 'North',
+  });
+  assert.strictEqual(hiddenCheckout.ok, false);
+  assert.strictEqual(hiddenCheckout.status, 404);
+  assert.strictEqual(hiddenCheckout.error, 'Billing is not available.');
+  assert.ok(!hiddenCheckout.url);
+  const hiddenPortal = await billing.portalSession({
+    id: experiment.id,
+    stripe_customer_id: 'cus_test',
+  });
+  assert.strictEqual(hiddenPortal.status, 404);
+  const hiddenBlock = await billing.liveStartBlock(experiment);
+  assert.strictEqual(hiddenBlock, null);
+  const hiddenView = await billing.billingView({
+    experiment,
+    userName: 'North',
+    userEmail: 'ada@north.example',
+  });
+  assert.strictEqual(hiddenView.show, false);
+  assert.ok(!JSON.stringify(hiddenView).includes('119'));
+  assert.ok(!JSON.stringify(hiddenView).includes('£'));
+  process.env.PIVIT_BILLING_ENABLED = 'true';
+  process.env.BILLING_ENABLED = 'false';
+  const checkoutOff = await billing.liveStartBlock(experiment);
+  assert.strictEqual(checkoutOff, null);
+  const demoBlock = await billing.liveStartBlock({ test_type: 'demo' });
+  assert.strictEqual(demoBlock, null);
+  process.env.BILLING_ENABLED = 'true';
+  const demoStill = await billing.liveStartBlock({ test_type: 'demo', billing_plan: 'getting_going' });
+  assert.strictEqual(demoStill, null);
+  restore();
+  console.log('billing tests passed');
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

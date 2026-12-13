@@ -14,6 +14,7 @@ const { newSiteKey } = require('../db/tenancy');
 const { recordAudit } = require('../audit');
 const { accountPaidPlan, parseGa4Update } = require('../ga4');
 const { freeTestOnlyFromRows } = require('../billing');
+const { isBillingEnabled } = require('../billing-config');
 const { parseDatalayerEventsUpdate } = require('../datalayer-events');
 const { buildGtmContainer } = require('../ga4-container');
 const { installCheckPayload, mayClearInstallNote, clearInstallNote } = require('../site-verify');
@@ -155,6 +156,8 @@ async function setupPayload(accountId, onlyIds) {
   return {
     needs_setup: experiments === 0,
     free_test_only: freeTestOnly,
+    // PIVIT_BILLING_ENABLED. Not the Stripe checkout flag (BILLING_ENABLED).
+    billing_enabled: isBillingEnabled(),
     site_choice_required: siteChoiceRequired(sites, activeId),
     checklist: checklistFromFacts({
       hasSite: sites.length > 0,

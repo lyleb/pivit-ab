@@ -17,6 +17,13 @@ function billingEnabled(env = process.env) {
   return flagOn(env && env.BILLING_ENABLED);
 }
 
+// Master switch for every user-facing billing surface. Unset is off.
+// BILLING_ENABLED still decides whether Checkout itself is open, and only
+// matters once this is on. Turning this on restores the behaviour on main.
+function isBillingEnabled(env = process.env) {
+  return flagOn(env && env.PIVIT_BILLING_ENABLED);
+}
+
 function stripeSecret(env = process.env) {
   return trimmed(env, 'STRIPE_SECRET_KEY');
 }
@@ -56,6 +63,7 @@ module.exports = {
   DEFAULT_NOTIFY_EMAIL,
   flagOn,
   billingEnabled,
+  isBillingEnabled,
   stripeSecret,
   publishableKey,
   webhookSecret,

@@ -10,6 +10,7 @@ const { createStripeClient } = require('./stripe-client');
 const { isMissingStripeCustomer } = require('./billing-stripe-error');
 const {
   billingEnabled,
+  isBillingEnabled,
   stripeSecret,
   webhookSecret,
   vatTaxRateId,
@@ -125,6 +126,7 @@ async function isFirstLiveTest(experiment) {
 }
 
 async function liveStartBlock(experiment) {
+  if (!isBillingEnabled()) return null;
   if (!billingEnabled()) return null;
   if (!experiment || experiment.test_type === 'demo') return null;
   if (experiment.billing_plan === 'free') return null;
@@ -205,6 +207,14 @@ function publicCard(experiment, now) {
 }
 
 async function billingView({ experiment, userName, userEmail, now }) {
+  if (!isBillingEnabled()) {
+    return {
+      show: false,
+      billing_enabled: false,
+      checkout: false,
+      kind: experiment && experiment.test_type === 'demo' ? 'demo' : 'hidden',
+    };
+  }
   const first = await isFirstLiveTest(experiment);
   const ready = checkoutReady();
   const base = {
@@ -331,6 +341,7 @@ function rejectRemovedCheckoutParams(params) {
 }
 
 async function startCheckout({ experiment, planId, country, postcode, consent, email, name }) {
+  if (!isBillingEnabled()) return { ok: false, status: 404, error: 'Billing is not available.' };
   const plan = planById(planId);
   if (!plan) return { ok: false, status: 400, error: 'Choose Getting going or Going places.' };
   if (experiment.test_type === 'demo') return { ok: false, status: 400, error: 'A demo test does not need a card.' };
@@ -389,6 +400,7 @@ async function startCheckout({ experiment, planId, country, postcode, consent, e
 }
 
 async function portalSession(experiment) {
+  if (!isBillingEnabled()) return { ok: false, status: 404, error: 'Billing is not available.' };
   if (!checkoutReady()) return { ok: false, status: 400, error: 'Card updates are not switched on yet.' };
   if (!experiment.stripe_customer_id) return { ok: false, status: 400, error: 'There is no card on file yet.' };
   const stripe = stripeClient();
@@ -623,6 +635,7 @@ async function sendOperator(subject, text) {
 }
 
 async function deliverEmails(experiment, emails, extra) {
+  const showBilling = isBillingEnabled();
   const plan = planName(experiment.billing_plan) || 'a plan';
   const price = formatPounds(experiment.quoted_price_pence) || 'the quoted price';
   const site = siteLabel(experiment);
@@ -651,6 +664,7 @@ async function deliverEmails(experiment, emails, extra) {
         ].join('\n')
       );
     } else if (email.kind === 'checkout_expired') {
+      if (!showBilling) continue;
       const href = (extra && extra.reminderUrl) || `${origin()}/index.html#experiment/${experiment.id}`;
       const to = (await customerEmails(experiment))[0];
       if (!to) continue;
@@ -667,6 +681,7 @@ async function deliverEmails(experiment, emails, extra) {
         href,
       });
     } else if (email.kind === 'payment_failed_customer') {
+      if (!showBilling) continue;
       const href = email.hostedInvoiceUrl || '';
       const recipients = await customerEmails(experiment);
       for (const to of recipients) {
@@ -856,7 +871,7 @@ async function invoiceIdForCharge(stripe, charge) {
 }
 
 async function freshCheckoutUrl(experiment) {
-  if (!checkoutReady() || !isPaidPlan(experiment.billing_plan)) return '';
+  if (!isBillingEnabled() || !checkoutReady() || !isPaidPlan(experiment.billing_plan)) return '';
   const stripe = stripeClient();
   if (!stripe || !experiment.stripe_customer_id) return '';
   const plan = planById(experiment.billing_plan);

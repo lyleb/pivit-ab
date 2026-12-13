@@ -217,6 +217,7 @@ async function main() {
     DATABASE_URL: process.env.DATABASE_URL,
     NODE_ENV: process.env.NODE_ENV,
     BILLING_ENABLED: process.env.BILLING_ENABLED,
+    PIVIT_BILLING_ENABLED: process.env.PIVIT_BILLING_ENABLED,
     STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
     VAT_TAX_RATE_ID: process.env.VAT_TAX_RATE_ID,
@@ -227,6 +228,7 @@ async function main() {
   process.env.NODE_ENV = 'test';
   process.env.HOST_SCOPING = 'enforce';
   process.env.BILLING_ENABLED = 'true';
+  process.env.PIVIT_BILLING_ENABLED = 'true';
   process.env.STRIPE_SECRET_KEY = 'rk_test_billing';
   process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test';
   process.env.BILLING_NOTIFY_EMAIL = 'lyle@pivitlab.test';
@@ -713,6 +715,60 @@ async function main() {
     );
     assert.strictEqual(downRow.rows[0].invoice_id, null);
     assert.strictEqual(downRow.rows[0].experiment_id, null);
+
+    process.env.PIVIT_BILLING_ENABLED = 'false';
+    process.env.BILLING_ENABLED = 'true';
+    process.env.STRIPE_SECRET_KEY = 'rk_test_billing';
+    process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test';
+    const quiet = await db.query(
+      `INSERT INTO experiments (name, url_match, status, allowed_hosts, account_id, test_type, billing_plan, quoted_price_pence, billing_status, stripe_payment_method_id)
+       VALUES ('Hidden billing', '/hidden', 'draft', ARRAY['shop.example'], $1, 'live', 'getting_going', 11900, 'card_on_file', 'pm_hidden')
+       RETURNING id`,
+      [northId]
+    );
+    const quietId = quiet.rows[0].id;
+    const quietView = await request(ownerServer, 'GET', `/api/experiments/${quietId}/billing`);
+    assert.strictEqual(quietView.status, 200, quietView.text);
+    assert.strictEqual(quietView.json.show, false);
+    assert.ok(!quietView.text.includes('£'));
+    assert.ok(!quietView.text.includes('119'));
+    const quietCheckout = await request(ownerServer, 'POST', `/api/experiments/${quietId}/billing/checkout`, {
+      plan: 'getting_going', country: 'GB', postcode: 'SW1A 1AA', consent: true,
+    });
+    assert.strictEqual(quietCheckout.status, 404, quietCheckout.text);
+    assert.strictEqual(quietCheckout.json.error, 'Billing is not available.');
+    const quietPortal = await request(ownerServer, 'POST', `/api/experiments/${quietId}/billing/portal`, {});
+    assert.strictEqual(quietPortal.status, 404, quietPortal.text);
+    const quietStart = await request(ownerServer, 'PATCH', `/api/experiments/${quietId}/status`, { status: 'running' });
+    assert.strictEqual(quietStart.status, 200, quietStart.text);
+    const adminStill = await request(adminServer, 'GET', '/api/admin/billing');
+    assert.strictEqual(adminStill.status, 200, adminStill.text);
+    assert.ok(adminStill.json.tests.some((test) => test.id === quietId));
+    sent.length = 0;
+    const quietFail = {
+      id: 'evt_hidden_fail',
+      type: 'invoice.payment_failed',
+      data: {
+        object: {
+          id: 'in_hidden',
+          status: 'open',
+          hosted_invoice_url: 'https://invoice.stripe.com/i/hidden',
+          metadata: { test_id: quietId },
+        },
+      },
+    };
+    await db.query(
+      `UPDATE experiments SET billing_status = 'invoiced', stripe_invoice_id = 'in_hidden' WHERE id = $1`,
+      [quietId]
+    );
+    const hiddenFailed = await request(webhookServer, 'POST', '/api/stripe/webhook', Buffer.from(JSON.stringify(quietFail)), {
+      'content-type': 'application/json',
+      'stripe-signature': 'good',
+    });
+    assert.strictEqual(hiddenFailed.status, 200, hiddenFailed.text);
+    assert.ok(!sent.some((message) => message.to === 'ada@north.example'));
+    assert.ok(sent.some((message) => message.to === 'lyle@pivitlab.test' && message.subject.includes('Payment failed')));
+    process.env.PIVIT_BILLING_ENABLED = 'true';
 
     console.log('billing db tests passed');
   } finally {
