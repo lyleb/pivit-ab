@@ -627,7 +627,8 @@ assert.strictEqual(ui.paidFeaturesNote(false), 'Want us to run a test for you? S
 assert.strictEqual(ui.ga4UnpaidNote(true), ui.GA4_UNPAID_NOTE);
 assert.ok(!ui.ga4UnpaidNote(false).includes('paid plans'));
 assert.strictEqual(ui.ga4AdminHelp(true), ui.GA4_ADMIN_HELP);
-assert.ok(ui.ga4AdminHelp(false).includes('Paid plan is the switch'));
+assert.ok(!ui.ga4AdminHelp(false).includes('Paid plan'));
+assert.ok(ui.ga4AdminHelp(false).includes('every agency'));
 assert.ok(!ui.ga4AdminHelp(false).includes('priced plans'));
 assert.strictEqual(ui.ga4OffLine(true), 'Send to GA4 is on paid plans. This agency does not have it yet.');
 assert.ok(!ui.ga4OffLine(false).includes('paid'));

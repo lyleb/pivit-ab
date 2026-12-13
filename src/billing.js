@@ -605,6 +605,7 @@ async function closeWithoutCharge({ experiment, reason }) {
      WHERE id = $1`,
     [experiment.id, text]
   );
+  if (!isBillingEnabled()) return { ok: true, emailed: 0 };
   const recipients = await customerEmails(experiment);
   const subject = `No charge for ${experiment.name}`;
   const body = [

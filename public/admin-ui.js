@@ -1846,7 +1846,7 @@
   const GA4_UNPAID_NOTE = 'Send to GA4 is included on paid plans. A Platform admin has to mark this agency as paid in pivitlab before it can be switched on.';
   const GA4_UNPAID_NOTE_HIDDEN = 'A platform admin has to switch Send to GA4 on for this agency in pivitlab before it can be used.';
   const GA4_ADMIN_HELP = 'pivitlab has no priced plans yet. Paid plan is the switch that lets an agency use Send to GA4. The line above is how many sites have it switched on.';
-  const GA4_ADMIN_HELP_HIDDEN = 'Paid plan is the switch that lets an agency use Send to GA4. The line above is how many sites have it switched on.';
+  const GA4_ADMIN_HELP_HIDDEN = 'Send to GA4 is available for every agency. The line above is how many sites have it switched on.';
   const GA4_OFF_PAID = 'Send to GA4 is on paid plans. This agency does not have it yet.';
   const GA4_OFF_HIDDEN = 'Send to GA4 is not switched on for this agency yet.';
 

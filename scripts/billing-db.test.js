@@ -768,6 +768,13 @@ async function main() {
     assert.strictEqual(hiddenFailed.status, 200, hiddenFailed.text);
     assert.ok(!sent.some((message) => message.to === 'ada@north.example'));
     assert.ok(sent.some((message) => message.to === 'lyle@pivitlab.test' && message.subject.includes('Payment failed')));
+    sent.length = 0;
+    const quietClose = await request(adminServer, 'POST', `/api/admin/billing/${quietId}/close`, {
+      reason: 'Nothing to collect while billing is hidden',
+    });
+    assert.strictEqual(quietClose.status, 200, quietClose.text);
+    assert.ok(!sent.some((message) => message.to === 'ada@north.example'));
+    assert.ok(!sent.some((message) => message.tag === 'billing-no-charge'));
     process.env.PIVIT_BILLING_ENABLED = 'true';
 
     console.log('billing db tests passed');

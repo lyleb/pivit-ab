@@ -3,6 +3,8 @@
 // GA4 measurement ID and whether the snippet should send. The snippet never
 // receives the ID unless both switches are on and the ID is valid.
 
+const { isBillingEnabled } = require('./billing-config');
+
 const MEASUREMENT_ID = /^G-[A-Z0-9]{6,12}$/;
 
 const MEASUREMENT_ID_ERROR = 'Enter a GA4 measurement ID that starts with G-.';
@@ -21,8 +23,12 @@ function normaliseMeasurementId(value) {
   return text;
 }
 
-function publicGa4Config(row) {
-  if (!row || row.paid_plan !== true || row.ga4_enabled !== true) return null;
+function publicGa4Config(row, options) {
+  // openWithoutPaidPlan is only set while PIVIT_BILLING_ENABLED is off.
+  // Omitted, the paid_plan tick is required, as on main.
+  const open = !!(options && options.openWithoutPaidPlan);
+  if (!row || row.ga4_enabled !== true) return null;
+  if (!open && row.paid_plan !== true) return null;
   const id = normaliseMeasurementId(row.ga4_measurement_id);
   if (!id) return null;
   return { measurement_id: id };
@@ -83,7 +89,7 @@ async function publicGa4ForScope(db, scope) {
      WHERE s.id = $1 AND s.account_id = $2`,
     [scope.siteId, scope.accountId]
   );
-  return publicGa4Config(rows[0]);
+  return publicGa4Config(rows[0], { openWithoutPaidPlan: !isBillingEnabled() });
 }
 
 async function ga4Uptake(db) {

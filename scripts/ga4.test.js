@@ -354,6 +354,13 @@ assert.strictEqual(turnedOff.enabled, false);
 
 assert.strictEqual(ga4.publicGa4Config(null), null);
 assert.strictEqual(ga4.publicGa4Config({ paid_plan: false, ga4_enabled: true, ga4_measurement_id: 'G-TEST1234' }), null);
+assert.deepStrictEqual(
+  ga4.publicGa4Config(
+    { paid_plan: false, ga4_enabled: true, ga4_measurement_id: 'G-TEST1234' },
+    { openWithoutPaidPlan: true }
+  ),
+  { measurement_id: 'G-TEST1234' }
+);
 assert.strictEqual(ga4.publicGa4Config({ paid_plan: true, ga4_enabled: false, ga4_measurement_id: 'G-TEST1234' }), null);
 assert.strictEqual(ga4.publicGa4Config({ paid_plan: true, ga4_enabled: true, ga4_measurement_id: 'UA-1' }), null);
 assert.deepStrictEqual(

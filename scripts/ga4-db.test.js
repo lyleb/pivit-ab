@@ -74,9 +74,11 @@ async function main() {
   await pg.createDatabase(admin, dbName);
   await admin.end();
 
+  const previousBilling = process.env.PIVIT_BILLING_ENABLED;
   process.env.DATABASE_URL = pg.databaseUrl(dbName);
   process.env.NODE_ENV = 'test';
   process.env.HOST_SCOPING = 'enforce';
+  process.env.PIVIT_BILLING_ENABLED = 'true';
   delete process.env.PIVIT_TENANCY_FAULT;
 
   const db = require('../src/db');
@@ -273,6 +275,33 @@ async function main() {
     assert.ok(audits.rows.some((row) => row.action === 'paid_plan' && row.detail.paid_plan === true));
     assert.ok(audits.rows.some((row) => row.action === 'paid_plan' && row.detail.paid_plan === false));
 
+    process.env.PIVIT_BILLING_ENABLED = 'false';
+    await db.query(`UPDATE accounts SET paid_plan = false WHERE id = $1`, [northId]);
+    const openSite = await request(ownerServer, 'POST', '/api/sites', { website: 'open.example' });
+    assert.strictEqual(openSite.status, 201, openSite.text);
+    assert.strictEqual(openSite.json.site.ga4_available, true);
+    const openOn = await request(ownerServer, 'PATCH', `/api/sites/${openSite.json.site.id}/ga4`, {
+      measurement_id: 'G-OPEN1234',
+      enabled: true,
+    });
+    assert.strictEqual(openOn.status, 200, openOn.text);
+    assert.strictEqual(openOn.json.site.ga4_enabled, true);
+    await db.query(
+      `INSERT INTO experiments (name, url_match, status, allowed_hosts, account_id, site_id, test_type)
+       VALUES ('First open', 'https://open.example/', 'running', $1::text[], $2, $3, 'live')`,
+      [['open.example'], northId, openSite.json.site.id]
+    );
+    const openPage = '/api/experiments?url=' + encodeURIComponent('https://open.example/')
+      + '&site=' + encodeURIComponent(openSite.json.site.public_key);
+    const openLive = await request(publicServer, 'GET', openPage);
+    assert.strictEqual(openLive.status, 200, openLive.text);
+    assert.deepStrictEqual(openLive.json.ga4, { measurement_id: 'G-OPEN1234' });
+    const stillUnpaid = await db.query(`SELECT paid_plan FROM accounts WHERE id = $1`, [northId]);
+    assert.strictEqual(stillUnpaid.rows[0].paid_plan, false);
+    process.env.PIVIT_BILLING_ENABLED = 'true';
+    const gatedAgain = await request(publicServer, 'GET', openPage);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(gatedAgain.json, 'ga4'), false);
+
     console.log('ga4 db tests passed');
   } finally {
     for (const server of servers) {
@@ -280,6 +309,8 @@ async function main() {
     }
     await db.pool.end();
     await pg.dropDatabase(dbName);
+    if (previousBilling === undefined) delete process.env.PIVIT_BILLING_ENABLED;
+    else process.env.PIVIT_BILLING_ENABLED = previousBilling;
   }
 }
 

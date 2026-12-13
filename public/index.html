@@ -2213,18 +2213,23 @@ function paintGa4Admin(data) {
     list.innerHTML = '<p class="hint">No agencies yet.</p>';
     return;
   }
-  list.innerHTML = agencies.map((agency) => `
-    <div class="ga4-agency">
-      <label class="check">
+  list.innerHTML = agencies.map((agency) => {
+    const planBox = accountBillingEnabled
+      ? `<label class="check">
         <input type="checkbox" data-paid-plan="${UI.escapeHtml(agency.id)}"${agency.paid_plan ? ' checked' : ''}>
         Paid plan
-      </label>
+      </label>`
+      : '';
+    return `
+    <div class="ga4-agency">
+      ${planBox}
       <div>
         <strong>${UI.escapeHtml(agency.name || '')}</strong>
         <span class="hint">${UI.escapeHtml(UI.ga4AgencySitesText(agency.sites_on))}</span>
       </div>
     </div>
-  `).join('');
+  `;
+  }).join('');
 }
 
 async function loadGa4Admin() {
@@ -3138,7 +3143,9 @@ function paintSitesCard(sites) {
   const addForm = document.getElementById('sites-add-form');
   const signalsHelp = document.getElementById('sites-signals-help');
   const signalsAgency = document.getElementById('sites-signals-agency');
-  const freeOnly = accountFreeTestOnly === true;
+  // While billing is hidden, Signals, GA4 and dataLayer are open on every
+  // test, including the first. With billing on, the first-test gate stays.
+  const freeOnly = accountBillingEnabled === true && accountFreeTestOnly === true;
   if (signalsHelp) {
     const note = UI.sitesSignalsHelp(accountBillingEnabled, freeOnly);
     if (note.html) signalsHelp.innerHTML = note.html;
