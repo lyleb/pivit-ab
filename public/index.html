@@ -1879,6 +1879,7 @@ let experimentsCache = [];
 let experimentsLoaded = false;
 let accountSites = [];
 let accountFreeTestOnly = false;
+let accountBillingEnabled = false;
 let accountSitesLoaded = false;
 let accountSitesLoad = null;
 let chosenSiteId = '';
@@ -2204,7 +2205,7 @@ function paintGa4Admin(data) {
   const uptake = document.getElementById('ga4-uptake');
   const help = document.getElementById('ga4-admin-help');
   const list = document.getElementById('ga4-agencies');
-  if (help) help.textContent = UI.GA4_ADMIN_HELP;
+  if (help) help.textContent = UI.ga4AdminHelp(accountBillingEnabled);
   if (uptake) uptake.textContent = UI.ga4UptakeText(data && data.sites_on);
   if (!list) return;
   const agencies = (data && data.agencies) || [];
@@ -2212,18 +2213,23 @@ function paintGa4Admin(data) {
     list.innerHTML = '<p class="hint">No agencies yet.</p>';
     return;
   }
-  list.innerHTML = agencies.map((agency) => `
-    <div class="ga4-agency">
-      <label class="check">
+  list.innerHTML = agencies.map((agency) => {
+    const planBox = accountBillingEnabled
+      ? `<label class="check">
         <input type="checkbox" data-paid-plan="${UI.escapeHtml(agency.id)}"${agency.paid_plan ? ' checked' : ''}>
         Paid plan
-      </label>
+      </label>`
+      : '';
+    return `
+    <div class="ga4-agency">
+      ${planBox}
       <div>
         <strong>${UI.escapeHtml(agency.name || '')}</strong>
         <span class="hint">${UI.escapeHtml(UI.ga4AgencySitesText(agency.sites_on))}</span>
       </div>
     </div>
-  `).join('');
+  `;
+  }).join('');
 }
 
 async function loadGa4Admin() {
@@ -2916,6 +2922,9 @@ function applyAccountSites(setup) {
   if (setup && Object.prototype.hasOwnProperty.call(setup, 'free_test_only')) {
     accountFreeTestOnly = setup.free_test_only === true;
   }
+  if (setup && Object.prototype.hasOwnProperty.call(setup, 'billing_enabled') && window.BillingUI) {
+    accountBillingEnabled = BillingUI.isBillingEnabled(setup);
+  }
   const remembered = setup && setup.site ? setup.site.id : '';
   const choice = UI.siteChoiceState(sites, remembered);
   chosenSiteId = choice.site ? choice.site.id : '';
@@ -3007,7 +3016,7 @@ function siteGa4On(site) {
 function integrationOffHint(kind, site) {
   const link = '<a href="#integrations">Integrations</a>';
   if (kind === 'ga4' && (!site || site.ga4_available !== true)) {
-    return `Send to GA4 is on paid plans. This agency does not have it yet. See ${link}.`;
+    return `${UI.ga4OffLine(accountBillingEnabled)} See ${link}.`;
   }
   if (kind === 'ga4') return `Send to GA4 is off for this site. Switch it on in ${link}.`;
   return `Count dataLayer events is off for this site. Switch it on in ${link}.`;
@@ -3100,7 +3109,7 @@ function paintIntegrations(sites) {
           <input id="ga4-id-${id}" data-ga4-id value="${UI.escapeHtml(site.ga4_measurement_id || '')}" placeholder="G-XXXXXXXXXX" spellcheck="false" autocapitalize="off" autocomplete="off"${readOnly ? ' disabled' : ''}>
           ${readOnly ? '' : '<button type="submit" class="form-actions">Save</button>'}
           <label class="check"><input type="checkbox" data-ga4-enabled${ga4On ? ' checked' : ''}${toggleDisabled ? ' disabled' : ''}> Send to GA4</label>
-          ${paid ? '' : `<p class="hint">${UI.escapeHtml(UI.GA4_UNPAID_NOTE)}</p>`}
+          ${paid ? '' : `<p class="hint">${UI.escapeHtml(UI.ga4UnpaidNote(accountBillingEnabled))}</p>`}
           <p><a href="/api/sites/${id}/ga4/container.json">Download Tag Manager container</a></p>
           <p class="hint">Import the file with Merge, not Overwrite.</p>
           <p class="error-msg" data-ga4-error></p>
@@ -3134,8 +3143,14 @@ function paintSitesCard(sites) {
   const addForm = document.getElementById('sites-add-form');
   const signalsHelp = document.getElementById('sites-signals-help');
   const signalsAgency = document.getElementById('sites-signals-agency');
-  const freeOnly = accountFreeTestOnly === true;
-  if (signalsHelp) signalsHelp.textContent = freeOnly ? UI.PAID_FEATURES_NOTE : UI.SIGNALS_HELP;
+  // While billing is hidden, Signals, GA4 and dataLayer are open on every
+  // test, including the first. With billing on, the first-test gate stays.
+  const freeOnly = accountBillingEnabled === true && accountFreeTestOnly === true;
+  if (signalsHelp) {
+    const note = UI.sitesSignalsHelp(accountBillingEnabled, freeOnly);
+    if (note.html) signalsHelp.innerHTML = note.html;
+    else signalsHelp.textContent = note.text;
+  }
   if (signalsAgency) {
     const agencyOn = !freeOnly && (sites || []).some((site) => site.signals_account_enabled === true);
     signalsAgency.hidden = !agencyOn;
@@ -3146,7 +3161,7 @@ function paintSitesCard(sites) {
   if (addForm) addForm.hidden = readOnly;
   // Home checks the snippet every few seconds. Rebuilding the cards each time
   // closed Edit and Remove while they were open, so a click never landed.
-  const signature = (readOnly ? '1' : '0') + (freeOnly ? '\nfree' : '\nfull') + '\n' + siteListSignature(sites);
+  const signature = (readOnly ? '1' : '0') + (freeOnly ? '\nfree' : '\nfull') + (accountBillingEnabled ? '\nbill' : '\nhidden') + '\n' + siteListSignature(sites);
   if (list.dataset.sites === signature) return;
   list.dataset.sites = signature;
   if (!sites.length) {

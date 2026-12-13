@@ -619,6 +619,22 @@ assert.strictEqual(
   'Signals counts visits, top pages and sources. It respects the site\'s cookie consent. It is a £10 a month bolt-on.'
 );
 assert.strictEqual(ui.PAID_FEATURES_NOTE, 'Signals, GA4 and dataLayer events come with paid tests.');
+assert.strictEqual(ui.signalsHelpText(true), ui.SIGNALS_HELP);
+assert.strictEqual(ui.signalsHelpText(false), ui.SIGNALS_HELP_HIDDEN);
+assert.ok(!ui.signalsHelpText(false).includes('£'));
+assert.strictEqual(ui.paidFeaturesNote(true), ui.PAID_FEATURES_NOTE);
+assert.strictEqual(ui.paidFeaturesNote(false), 'Want us to run a test for you? See heclr.com.');
+assert.strictEqual(ui.ga4UnpaidNote(true), ui.GA4_UNPAID_NOTE);
+assert.ok(!ui.ga4UnpaidNote(false).includes('paid plans'));
+assert.strictEqual(ui.ga4AdminHelp(true), ui.GA4_ADMIN_HELP);
+assert.ok(!ui.ga4AdminHelp(false).includes('Paid plan'));
+assert.ok(ui.ga4AdminHelp(false).includes('every agency'));
+assert.ok(!ui.ga4AdminHelp(false).includes('priced plans'));
+assert.strictEqual(ui.ga4OffLine(true), 'Send to GA4 is on paid plans. This agency does not have it yet.');
+assert.ok(!ui.ga4OffLine(false).includes('paid'));
+assert.strictEqual(ui.sitesSignalsHelp(true, true).text, ui.PAID_FEATURES_NOTE);
+assert.ok(ui.sitesSignalsHelp(false, true).html.includes('https://heclr.com'));
+assert.strictEqual(ui.sitesSignalsHelp(false, false).text, ui.SIGNALS_HELP_HIDDEN);
 assert.strictEqual(ui.snapshotNoteHtml('', { superadmin: false }), '');
 assert.strictEqual(
   ui.snapshotNoteHtml(ui.FUTILITY_FLAGGED_NOTE, { superadmin: false }),
@@ -800,9 +816,10 @@ const usersType = dashboard.slice(
 assert.ok(usersType.includes('>Owner</option>'));
 assert.ok(usersType.includes('>Member</option>'));
 assert.ok(dashboard.includes('id="sites-signals-help"'));
-assert.ok(dashboard.includes('UI.SIGNALS_HELP'));
-assert.ok(dashboard.includes('UI.PAID_FEATURES_NOTE'));
+assert.ok(dashboard.includes('UI.sitesSignalsHelp'));
+assert.ok(dashboard.includes('BillingUI.isBillingEnabled'));
 assert.ok(dashboard.includes('free_test_only'));
+assert.ok(dashboard.includes('billing_enabled'));
 assert.ok(dashboard.includes('UI.snapshotNoteHtml'));
 assert.ok(dashboard.includes('class="btn btn-primary" data-open='));
 assert.ok(dashboard.includes('function testTrafficToolsMarkup'));

@@ -108,6 +108,7 @@ async function main() {
     DATABASE_URL: process.env.DATABASE_URL,
     NODE_ENV: process.env.NODE_ENV,
     BILLING_ENABLED: process.env.BILLING_ENABLED,
+    PIVIT_BILLING_ENABLED: process.env.PIVIT_BILLING_ENABLED,
     STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
     POSTMARK_SERVER_TOKEN: process.env.POSTMARK_SERVER_TOKEN,
@@ -115,6 +116,7 @@ async function main() {
   process.env.DATABASE_URL = pg.databaseUrl(dbName);
   process.env.NODE_ENV = 'test';
   delete process.env.BILLING_ENABLED;
+  process.env.PIVIT_BILLING_ENABLED = 'true';
   delete process.env.STRIPE_SECRET_KEY;
   delete process.env.STRIPE_WEBHOOK_SECRET;
   delete process.env.POSTMARK_SERVER_TOKEN;

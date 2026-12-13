@@ -24,6 +24,7 @@
 const fs = require('fs');
 const path = require('path');
 const { displayOrigin } = require('../public/admin-ui');
+const { quietPublicHtml } = require('./billing-copy');
 
 const DEFAULT_CANONICAL_ORIGIN = 'https://pivitlab.com';
 const DEV_FALLBACK_PORT = '3000';
@@ -167,7 +168,7 @@ function canonicalHtmlMiddleware(req, res, next) {
     if (err) return next();
     if (!res.getHeader('Cache-Control')) res.setHeader('Cache-Control', 'public, max-age=0');
     res.type('html');
-    res.send(applyCanonical(html, canonicalUrl(page.pathname)));
+    res.send(applyCanonical(quietPublicHtml(html), canonicalUrl(page.pathname)));
   });
 }
 

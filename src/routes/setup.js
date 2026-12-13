@@ -14,6 +14,7 @@ const { newSiteKey } = require('../db/tenancy');
 const { recordAudit } = require('../audit');
 const { accountPaidPlan, parseGa4Update } = require('../ga4');
 const { freeTestOnlyFromRows } = require('../billing');
+const { isBillingEnabled } = require('../billing-config');
 const { parseDatalayerEventsUpdate } = require('../datalayer-events');
 const { buildGtmContainer } = require('../ga4-container');
 const { installCheckPayload, mayClearInstallNote, clearInstallNote } = require('../site-verify');
@@ -46,6 +47,8 @@ function sampleRateOf(value) {
 
 function sitePayload(row, paidPlan, accountSignals) {
   if (!row) return null;
+  // While billing is hidden, Send to GA4 does not need the paid-plan tick.
+  const ga4Available = !isBillingEnabled() || paidPlan === true;
   return {
     id: row.id,
     name: row.name,
@@ -57,7 +60,7 @@ function sitePayload(row, paidPlan, accountSignals) {
     install_check: row.verified_at ? null : installCheckPayload(row.install_note, row.install_note_host),
     ga4_measurement_id: row.ga4_measurement_id || '',
     ga4_enabled: row.ga4_enabled === true,
-    ga4_available: paidPlan === true,
+    ga4_available: ga4Available,
     datalayer_events: row.datalayer_events === true,
     signals_enabled: row.signals_enabled === true,
     signals_sample_rate: sampleRateOf(row.signals_sample_rate),
@@ -155,6 +158,8 @@ async function setupPayload(accountId, onlyIds) {
   return {
     needs_setup: experiments === 0,
     free_test_only: freeTestOnly,
+    // PIVIT_BILLING_ENABLED. Not the Stripe checkout flag (BILLING_ENABLED).
+    billing_enabled: isBillingEnabled(),
     site_choice_required: siteChoiceRequired(sites, activeId),
     checklist: checklistFromFacts({
       hasSite: sites.length > 0,
@@ -504,7 +509,7 @@ sitesRouter.patch('/:id/ga4', requireAuth(['owner']), async (req, res) => {
     if (!existing) return res.status(404).json({ error: 'no site found with that id' });
     if (refuseViewOnly(req, res)) return;
     if (denyCollaboratorSite(req, res, existing.id, ACTIONS.integrations)) return;
-    const paid = await accountPaidPlan(db, req.account.id);
+    const paid = !isBillingEnabled() || await accountPaidPlan(db, req.account.id);
     const parsed = parseGa4Update(req.body, existing, paid);
     if (!parsed.ok) return res.status(parsed.status).json({ error: parsed.error });
     const updated = await db.query(
