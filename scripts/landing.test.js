@@ -28,7 +28,10 @@ function staticChecks() {
   assert.ok(off.includes('Request access: Email <a href="mailto:info@pivitlab.com">info@pivitlab.com</a>'));
   assert.ok(off.includes(hearBack));
   assert.ok(!off.includes('id="req-form"'));
-  assert.ok(off.includes('A/B testing without the enterprise baggage'));
+  assert.ok(off.includes('A/B testing for freelancers and small businesses'));
+  assert.ok(off.includes('Want us to run a test for you? See packages on <a href="https://heclr.com">heclr.com</a>'));
+  assert.ok(!off.includes('id="pricing"'));
+  assert.ok(!off.includes('£'));
   assert.ok(!/Pivitlab|PivitLab|PIVITLAB/.test(off.replace(/pivitlab-logo|og-pivitlab|pivitlab-icon/g, '')));
 
   process.env.ACCESS_REQUESTS_ENABLED = 'true';
@@ -40,29 +43,23 @@ function staticChecks() {
   assert.ok(on.includes(hearBack));
   assert.ok(!on.includes('Request access: Email <a href="mailto:info@pivitlab.com">info@pivitlab.com</a>'));
   const source = read('src/pages/landing.html');
-  const pricing = source.slice(source.indexOf('id="pricing"'), source.indexOf('id="faq"'));
-  assert.ok(pricing.includes('Simple pricing.'));
-  assert.ok(pricing.includes('One price for each test, shown before you start it. No subscription, and nothing to cancel between tests.'));
-  assert.ok(pricing.includes('href="#pricing-note"'));
-  assert.ok(pricing.includes('>£0</span>'));
-  assert.ok(pricing.includes('From</span><span class="figure">£119'));
-  assert.ok(pricing.includes('From</span><span class="figure">£229'));
-  assert.ok(pricing.includes('<span class="vat">excl. VAT</span>'));
-  assert.strictEqual(pricing.split('>excl. VAT<').length - 1, 2);
-  assert.ok(pricing.includes('>Custom</span>'));
-  assert.ok(pricing.includes('1,000 to 1,500 visits a week'));
-  assert.ok(pricing.includes('2,000+ visits a week'));
-  assert.ok(pricing.includes('id="pricing-note"'));
-  assert.ok(pricing.includes('No card needed.'));
-  assert.ok(pricing.includes('href="#request">Start your free test</a>'));
-  assert.ok(pricing.includes('href="#request">Choose Getting going</a>'));
-  assert.ok(pricing.includes('href="#request">Choose Going places</a>'));
-  assert.ok(pricing.includes('href="mailto:info@pivitlab.com">Contact us</a>'));
-  assert.strictEqual(pricing.split('btn-primary').length - 1, 1);
-  assert.ok(source.includes('Your first test is free: one complete A/B test on up to 250 visits a week'));
-  assert.ok(source.includes('Getting going is from £119 excl. VAT'));
-  assert.ok(source.includes('Going places is from £229 excl. VAT'));
-  assert.ok(source.includes('Enterprise or Agency is by arrangement: <a href="mailto:info@pivitlab.com">info@pivitlab.com</a>.'));
+  assert.ok(source.includes('<h1>A/B testing for freelancers and small businesses.</h1>'));
+  assert.ok(source.includes('Add one snippet'));
+  assert.ok(source.includes('Test a change on your site'));
+  assert.ok(source.includes('Get a straight answer'));
+  assert.ok(source.includes('Want us to run a test for you? See packages on <a href="https://heclr.com">heclr.com</a>'));
+  assert.ok(source.includes('href="/login.html">Sign in</a>'));
+  assert.ok(!source.includes('id="pricing"'));
+  assert.ok(!source.includes('href="#pricing"'));
+  assert.ok(!source.includes('audience-later'));
+  assert.ok(!source.includes('£'));
+  assert.ok(!source.includes('Simple pricing'));
+  assert.ok(!source.includes('Getting going'));
+  assert.ok(!source.includes('Going places'));
+  assert.ok(!source.includes('excl. VAT'));
+  assert.ok(!source.includes('FREE'));
+  assert.ok(!source.includes('free trial'));
+  assert.ok(!source.includes('Your first test is free'));
   assert.ok(!source.includes('Simple pricing is on its way'));
   assert.ok(!source.includes('finalising'));
   assert.ok(!source.includes('Coming soon'));
@@ -187,7 +184,7 @@ async function redirectChecks() {
   try {
     const anon = await request(server, 'GET', '/');
     assert.strictEqual(anon.status, 200);
-    assert.ok(anon.text.includes('A/B testing without the enterprise baggage'));
+    assert.ok(anon.text.includes('A/B testing for freelancers and small businesses'));
     assert.strictEqual(anon.robots, undefined);
 
     const ownerJar = {};
