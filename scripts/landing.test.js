@@ -48,6 +48,10 @@ function staticChecks() {
   assert.ok(source.includes('Test a change on your site'));
   assert.ok(source.includes('Get a straight answer'));
   assert.ok(source.includes('Want us to run a test for you? See packages on <a href="https://heclr.com">heclr.com</a>'));
+  assert.ok(source.includes('class="heclr-line" href="https://heclr.com"'));
+  assert.ok(source.includes('<span>a</span> <span class="heclr">heclr</span> <span>product</span>'));
+  assert.ok(source.includes('© 2026 pivitlab.'));
+  assert.ok(!source.includes('Built by'));
   assert.ok(source.includes('href="/login.html">Sign in</a>'));
   assert.ok(!source.includes('id="pricing"'));
   assert.ok(!source.includes('href="#pricing"'));
