@@ -495,6 +495,30 @@
     padding: 12px 14px;
     margin: 10px 0 14px;
   }
+  .tramml-config pre {
+    margin: 10px 0;
+    padding: 12px 14px;
+    background: #10131a;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: auto;
+    font-size: 0.82em;
+    line-height: 1.45;
+    color: var(--ink);
+  }
+  .tramml-config .tramml-activate {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.82em;
+    color: var(--mint-dark);
+  }
+  .tramml-preset {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 8px 0 4px;
+  }
+  .tramml-preset .check { margin-top: 6px; }
+  .tramml-preset .check input { flex: 0 0 auto; }
   .preview-url-warning p { margin: 0; color: var(--warn); }
   .preview-url-warning .btn-ghost { margin-top: 10px; }
   .preview-element-note {
@@ -888,6 +912,7 @@
           <button type="button" class="btn-ghost phone-hide" id="viewers-btn" onclick="openClientsModal()">Viewers</button>
           <button type="button" class="btn-ghost" data-snippet-toggle>Copy snippet</button>
           <button type="button" id="new-experiment-btn" onclick="startNewExperiment()">New experiment</button>
+          <button type="button" class="btn-ghost phone-hide" id="tramml-template-btn" hidden>New from template: Tramml AI Arrival Catch</button>
           <p id="new-experiment-phone" class="phone-only-note" role="note" data-desktop-only="Creating an experiment"></p>
         </div>
       </div>
@@ -1838,6 +1863,31 @@
     </div>
   </div>
 </div>
+<div id="tramml-template-modal" class="modal-backdrop">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="tramml-template-title">
+    <div class="modal-head">
+      <h2 id="tramml-template-title">New from template: Tramml AI Arrival Catch</h2>
+      <button type="button" class="modal-close" id="tramml-template-close" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="hint" style="margin-top:0;">Creates a draft 50/50 test with Control and Arrival, manual start, a Small change plan, and a 14-day blind period. Goals can be edited afterwards.</p>
+      <label for="tramml-template-domain">Client domain</label>
+      <input id="tramml-template-domain" placeholder="cantsaythat.co.uk" spellcheck="false" autocapitalize="off" autocomplete="off">
+      <p class="hint">Used as the experiment name, the URL match, and the allowed host. Protocol and a trailing slash are removed.</p>
+      <p id="tramml-template-preset-label" class="hint" style="margin-bottom:0;">Goal preset</p>
+      <div class="tramml-preset" role="radiogroup" aria-labelledby="tramml-template-preset-label">
+        <label class="check"><input type="radio" name="tramml-goal-preset" value="ecommerce" checked> Ecommerce — Purchase, Add to bag, Begin checkout</label>
+        <label class="check"><input type="radio" name="tramml-goal-preset" value="lead-gen"> Lead-gen — Lead / Enquiry, CTA click</label>
+      </div>
+      <p id="tramml-template-error" class="error-msg" hidden></p>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn-ghost" id="tramml-template-cancel">Cancel</button>
+      <button type="button" id="tramml-template-create">Create draft</button>
+    </div>
+  </div>
+</div>
+
 <div id="clients-modal" class="modal-backdrop">
   <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="clients-title">
     <div class="modal-head">
@@ -2075,6 +2125,8 @@ function applySessionChrome() {
   hideEmptyNavGroups();
   const newExperiment = document.getElementById('new-experiment-btn');
   if (newExperiment) newExperiment.hidden = !UI.canCreateExperiment(me);
+  const trammlTemplateBtn = document.getElementById('tramml-template-btn');
+  if (trammlTemplateBtn) trammlTemplateBtn.hidden = !UI.trammlTemplateOffered(me) || !UI.canCreateExperiment(me);
   const viewersBtn = document.getElementById('viewers-btn');
   if (viewersBtn) viewersBtn.hidden = !canChange;
   const archivedBanner = document.getElementById('agency-archived-banner');
@@ -3896,6 +3948,78 @@ function startNewExperiment() {
   go('#create');
 }
 
+let trammlTemplateReturnFocus = null;
+
+function trammlTemplateError(message) {
+  const el = document.getElementById('tramml-template-error');
+  if (!el) return;
+  el.hidden = !message;
+  el.textContent = message || '';
+}
+
+function openTrammlTemplateModal() {
+  if (!UI.trammlTemplateOffered(sessionMe) || !UI.canCreateExperiment(sessionMe)) return;
+  if (phoneBasics()) return;
+  trammlTemplateReturnFocus = document.activeElement;
+  trammlTemplateError('');
+  const domain = document.getElementById('tramml-template-domain');
+  if (domain) domain.value = '';
+  const ecommerce = document.querySelector('input[name="tramml-goal-preset"][value="ecommerce"]');
+  if (ecommerce) ecommerce.checked = true;
+  document.getElementById('tramml-template-modal').classList.add('active');
+  syncModalScrollLock();
+  if (domain) domain.focus();
+}
+
+function closeTrammlTemplateModal() {
+  document.getElementById('tramml-template-modal').classList.remove('active');
+  syncModalScrollLock();
+  const back = trammlTemplateReturnFocus;
+  trammlTemplateReturnFocus = null;
+  if (back && typeof back.focus === 'function') {
+    try { back.focus(); } catch (e) {}
+  }
+}
+
+async function createTrammlTemplate() {
+  if (!UI.trammlTemplateOffered(sessionMe)) return;
+  const domainInput = document.getElementById('tramml-template-domain');
+  const presetInput = document.querySelector('input[name="tramml-goal-preset"]:checked');
+  const createBtn = document.getElementById('tramml-template-create');
+  const domain = domainInput ? domainInput.value : '';
+  const goalPreset = presetInput ? presetInput.value : 'ecommerce';
+  if (createBtn) createBtn.disabled = true;
+  trammlTemplateError('');
+  const result = await callApi('/api/experiments/from-template', {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ domain, goal_preset: goalPreset }),
+  });
+  if (createBtn) createBtn.disabled = false;
+  if (!result.ok) {
+    trammlTemplateError(result.message);
+    return;
+  }
+  closeTrammlTemplateModal();
+  try { sessionStorage.setItem('pivit-plan-saved', result.data.id); } catch (err) { /* private mode */ }
+  go(`#experiment/${result.data.id}/overview`);
+  loadExperimentList();
+}
+
+document.getElementById('tramml-template-btn').addEventListener('click', openTrammlTemplateModal);
+document.getElementById('tramml-template-close').addEventListener('click', closeTrammlTemplateModal);
+document.getElementById('tramml-template-cancel').addEventListener('click', closeTrammlTemplateModal);
+document.getElementById('tramml-template-create').addEventListener('click', createTrammlTemplate);
+document.getElementById('tramml-template-modal').addEventListener('click', (e) => {
+  if (e.target.id === 'tramml-template-modal') closeTrammlTemplateModal();
+});
+document.getElementById('tramml-template-domain').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    createTrammlTemplate();
+  }
+});
+
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-go]');
   if (!btn) return;
@@ -3920,9 +4044,10 @@ function syncModalScrollLock() {
   const teamOpen = document.getElementById('team-confirm').classList.contains('active');
   const agencyOpen = document.getElementById('agency-confirm').classList.contains('active');
   const snippetTestOpen = document.getElementById('snippet-test-modal').classList.contains('active');
+  const trammlOpen = document.getElementById('tramml-template-modal').classList.contains('active');
   const pop = document.getElementById('snippet-popover');
   const snippetSheet = pop.classList.contains('open') && pop.classList.contains('is-sheet');
-  document.body.classList.toggle('modal-open', clientsOpen || testOpen || revealOpen || usersOpen || teamOpen || agencyOpen || snippetTestOpen || snippetSheet);
+  document.body.classList.toggle('modal-open', clientsOpen || testOpen || revealOpen || usersOpen || teamOpen || agencyOpen || snippetTestOpen || trammlOpen || snippetSheet);
 }
 
 function openClientsModal() {
@@ -4649,6 +4774,25 @@ async function reloadDetail() {
   loadExperimentList();
 }
 
+function trammlSnippetPanelHtml(exp) {
+  if (!UI.trammlSnippetOffered(sessionMe, exp)) return '';
+  const config = UI.trammlSnippetConfigText(exp);
+  const activate = UI.trammlActivationCall(exp.id);
+  const plan = exp.plan || {};
+  const effect = plan.effect_choice === 'small' ? 'Small change' : (plan.effect_choice || 'plan');
+  const days = plan.min_runtime_days ? `${plan.min_runtime_days}-day blind period` : 'plan';
+  return `<div class="card tramml-config" id="tramml-snippet-config" style="margin-top:14px;">
+    <h2>Tramml snippet config</h2>
+    <p class="hint" style="margin-top:0;">Ready to paste into generate.py. Control and Arrival stay at 50/50. ${UI.escapeHtml(effect)} · ${UI.escapeHtml(days)}.</p>
+    <pre id="tramml-snippet-json">${UI.escapeHtml(config)}</pre>
+    <p class="hint">Manual activation: <code class="tramml-activate">${UI.escapeHtml(activate)}</code></p>
+    <div class="inline-actions">
+      <button type="button" class="btn-ghost" data-action="copy-tramml-config">Copy</button>
+      <span id="tramml-snippet-copied" class="hint"></span>
+    </div>
+  </div>`;
+}
+
 function testTrafficToolsMarkup(exp) {
   if (!sessionMe || sessionMe.superadmin !== true) return '';
   const open = canEditExperiment(exp);
@@ -4778,6 +4922,7 @@ function renderDetail() {
         </div>
         ${UI.nextStepsHtml(exp, siteForSteps)}
       </div>
+      ${trammlSnippetPanelHtml(exp)}
       <div class="card" style="margin-top:14px;">
         <h2>Recent activity</h2>
         <div id="activity-log" class="hint">Loading…</div>
@@ -5520,6 +5665,17 @@ document.getElementById('page-detail').addEventListener('click', async (e) => {
   if (action === 'tab') {
     const tab = btn.dataset.tab;
     go(`#experiment/${currentDetail.id}/${tab}`);
+    return;
+  }
+  if (action === 'copy-tramml-config') {
+    if (!UI.trammlSnippetOffered(sessionMe, currentDetail)) return;
+    const text = UI.trammlSnippetConfigText(currentDetail);
+    const copied = document.getElementById('tramml-snippet-copied');
+    navigator.clipboard.writeText(text).then(() => {
+      if (copied) copied.textContent = 'Copied';
+    }).catch(() => {
+      if (copied) copied.textContent = 'Copy failed';
+    });
     return;
   }
   if (action === 'focus-start') {
