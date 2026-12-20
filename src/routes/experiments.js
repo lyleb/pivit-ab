@@ -63,6 +63,7 @@ const {
 const { validateChanges } = require('../changes');
 const { recordContentRevision } = require('../content-revision');
 const { markFreeTest, liveStartBlock } = require('../billing');
+const { createFromTemplate } = require('../tramml-template');
 const router = express.Router();
 
 async function noteDomainWarning(client, accountId, placed) {
@@ -377,6 +378,24 @@ router.get('/by-ids', async (req, res) => {
 
 // Everything below is admin-only, requires x-api-key.
 router.use(requireAuth(['owner']));
+
+// Platform-admin preset. Registered before /:id so "from-template" is not
+// treated as an experiment id. Anyone else gets 404, matching other
+// superadmin routes.
+router.post('/from-template', async (req, res) => {
+  try {
+    const result = await createFromTemplate(req.account, req.body || {});
+    if (!result.ok) {
+      const body = { error: result.error };
+      if (result.detail) body.detail = result.detail;
+      return res.status(result.status || 400).json(body);
+    }
+    res.status(201).json(result.experiment);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'internal error', detail: err.message });
+  }
+});
 
 // Owner-only. Not mounted on the client portal.
 router.use('/:id/test-traffic', require('./test-traffic'));

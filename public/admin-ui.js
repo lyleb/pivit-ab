@@ -1876,6 +1876,54 @@
     return currentType === 'manual';
   }
 
+  // The Tramml template is a platform-admin onboarding shortcut. Agency
+  // owners never see the entry point, even when a test already uses
+  // pivit.activate.
+  function trammlTemplateOffered(me) {
+    if (!me || me.superadmin !== true) return false;
+    if (me.view_as && me.view_as.id) return false;
+    return true;
+  }
+
+  function trammlVariantByName(variants, name) {
+    const wanted = String(name || '').trim().toLowerCase();
+    return (variants || []).find((variant) => String(variant && variant.name || '').trim().toLowerCase() === wanted) || null;
+  }
+
+  function trammlArrivalCatchTest(experiment) {
+    if (!experiment || experiment.activation_type !== 'manual') return false;
+    const variants = experiment.variants || [];
+    return !!(trammlVariantByName(variants, 'Control') && trammlVariantByName(variants, 'Arrival'));
+  }
+
+  function trammlSnippetOffered(me, experiment) {
+    return !!(me && me.superadmin === true && trammlArrivalCatchTest(experiment));
+  }
+
+  function trammlSnippetConfig(experiment) {
+    const variants = (experiment && experiment.variants) || [];
+    const control = trammlVariantByName(variants, 'Control');
+    const arrival = trammlVariantByName(variants, 'Arrival');
+    const variantMap = {};
+    if (control && control.id) variantMap[control.id] = 'control';
+    if (arrival && arrival.id) variantMap[arrival.id] = 'arrival';
+    return {
+      pivitlab: {
+        experiment_id: experiment && experiment.id ? String(experiment.id) : '',
+        variant_map: variantMap,
+      },
+    };
+  }
+
+  function trammlSnippetConfigText(experiment) {
+    return JSON.stringify(trammlSnippetConfig(experiment), null, 2);
+  }
+
+  function trammlActivationCall(experimentId) {
+    const id = String(experimentId || '').trim();
+    return "window.pivit.push(['activate', '" + id.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'])";
+  }
+
   function activationStartText(type, value) {
     if (type === 'element') return 'When this element appears: ' + String(value || '');
     if (type === 'js_condition') return 'When this JavaScript condition is true: ' + String(value || '');
@@ -2408,6 +2456,12 @@
     GA4_ADMIN_HELP,
     activationHint,
     manualActivationOffered,
+    trammlTemplateOffered,
+    trammlArrivalCatchTest,
+    trammlSnippetOffered,
+    trammlSnippetConfig,
+    trammlSnippetConfigText,
+    trammlActivationCall,
     activationStartText,
     manualActivationSnippet,
     ga4UptakeText,
