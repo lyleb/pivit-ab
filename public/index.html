@@ -514,15 +514,11 @@
   .tramml-preset {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 4px;
     margin: 8px 0 4px;
   }
-  .tramml-preset label {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    font-weight: 600;
-  }
+  .tramml-preset .check { margin-top: 6px; }
+  .tramml-preset .check input { flex: 0 0 auto; }
   .preview-url-warning p { margin: 0; color: var(--warn); }
   .preview-url-warning .btn-ghost { margin-top: 10px; }
   .preview-element-note {
@@ -1880,8 +1876,8 @@
       <p class="hint">Used as the experiment name, the URL match, and the allowed host. Protocol and a trailing slash are removed.</p>
       <p id="tramml-template-preset-label" class="hint" style="margin-bottom:0;">Goal preset</p>
       <div class="tramml-preset" role="radiogroup" aria-labelledby="tramml-template-preset-label">
-        <label><input type="radio" name="tramml-goal-preset" value="ecommerce" checked> Ecommerce — Purchase, Add to bag, Begin checkout</label>
-        <label><input type="radio" name="tramml-goal-preset" value="lead-gen"> Lead-gen — Lead / Enquiry, CTA click</label>
+        <label class="check"><input type="radio" name="tramml-goal-preset" value="ecommerce" checked> Ecommerce — Purchase, Add to bag, Begin checkout</label>
+        <label class="check"><input type="radio" name="tramml-goal-preset" value="lead-gen"> Lead-gen — Lead / Enquiry, CTA click</label>
       </div>
       <p id="tramml-template-error" class="error-msg" hidden></p>
     </div>
