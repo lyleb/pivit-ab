@@ -15,6 +15,14 @@ const { legacyAccount } = require('./tenant');
 const EMAIL_LIMIT = 5;
 const IP_LIMIT = 10;
 const HOUR_MS = 60 * 60 * 1000;
+const PLAN_LABELS = {
+  diy: 'DIY — £99 per test',
+  serviced: 'Fully Serviced — £399 per test',
+  pack5: '5-Test Pack — £349',
+  bespoke: 'Bespoke package',
+  unsure: 'Not sure yet',
+};
+const DEFAULT_PLAN = 'unsure';
 
 function notifyAddress() {
   const raw = String(process.env.ACCESS_REQUEST_EMAIL || '').trim();
@@ -27,6 +35,20 @@ function cleanName(raw) {
   return name;
 }
 
+function cleanPlan(raw) {
+  if (raw == null) return { ok: true, plan: DEFAULT_PLAN };
+  const plan = String(raw).replace(/[\u0000-\u001F\u007F]/g, '').trim().toLowerCase();
+  if (!plan) return { ok: true, plan: DEFAULT_PLAN };
+  if (!Object.prototype.hasOwnProperty.call(PLAN_LABELS, plan)) {
+    return { ok: false };
+  }
+  return { ok: true, plan };
+}
+
+function planLabel(plan) {
+  return PLAN_LABELS[plan] || PLAN_LABELS[DEFAULT_PLAN];
+}
+
 function alertText(row) {
   return [
     'Someone asked for access to pivitlab.',
@@ -34,6 +56,7 @@ function alertText(row) {
     `Name: ${row.name}`,
     `Email: ${row.email}`,
     `Website: https://${row.website}`,
+    `Option: ${planLabel(row.plan)}`,
     '',
     'Approve them onto a site from Team, as Edit or View:',
     appUrl('/index.html#team'),
@@ -48,6 +71,7 @@ function publicRequest(row) {
     name: row.name,
     email: row.email,
     website: row.website,
+    plan: row.plan || DEFAULT_PLAN,
     invite_id: row.invite_id || null,
     status: row.status || null,
     site_invite_id: row.site_invite_id || null,
@@ -73,8 +97,12 @@ async function submitAccessRequest(req) {
   const name = cleanName(body.name);
   const email = normaliseEmail(body.email);
   const website = customerHost(body.website);
+  const chosen = cleanPlan(body.plan);
   if (!name || !email || !website) {
     return { ok: false, status: 400, error: 'Enter your name, a work email and your website.' };
+  }
+  if (!chosen.ok) {
+    return { ok: false, status: 400, error: 'Choose one of the listed options.' };
   }
 
   const emailHit = await hit(`access-email:${email}`, EMAIL_LIMIT, HOUR_MS);
@@ -88,10 +116,10 @@ async function submitAccessRequest(req) {
   }
 
   const { rows } = await db.query(
-    `INSERT INTO access_requests (name, email, website, request_ip)
-     VALUES ($1, $2, $3, $4)
-     RETURNING id, name, email, website, created_at`,
-    [name, email, website, ip]
+    `INSERT INTO access_requests (name, email, website, request_ip, plan)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING id, name, email, website, plan, created_at`,
+    [name, email, website, ip, chosen.plan]
   );
   const row = rows[0];
   const delivered = await deliverAccessAlert(row);
@@ -105,7 +133,7 @@ async function storeAccessNotice(row) {
     return false;
   }
   const title = 'New access request';
-  const body = `${row.name} (${row.email}) asked for access for ${row.website}. The email was not sent. Approve them onto a site from Team.`;
+  const body = `${row.name} (${row.email}) asked for access for ${row.website}. Option: ${planLabel(row.plan)}. The email was not sent. Approve them onto a site from Team.`;
   await db.query(
     `INSERT INTO owner_notices (account_id, kind, title, body)
      VALUES ($1, 'access_request', $2, $3)`,
@@ -143,7 +171,7 @@ async function deliverAccessAlert(row) {
 
 async function listAccessRequests() {
   const { rows } = await db.query(
-    `SELECT id, name, email, website, invite_id, status, site_invite_id, created_at
+    `SELECT id, name, email, website, plan, invite_id, status, site_invite_id, created_at
      FROM access_requests
      ORDER BY created_at DESC
      LIMIT 200`
@@ -155,7 +183,7 @@ async function listAccessRequests() {
 // has a site invite is not pending, even when an older invite code exists.
 async function listPendingAccessRequests() {
   const { rows } = await db.query(
-    `SELECT id, name, email, website, invite_id, status, site_invite_id, created_at
+    `SELECT id, name, email, website, plan, invite_id, status, site_invite_id, created_at
      FROM access_requests
      WHERE site_invite_id IS NULL
        AND (status IS NULL OR status = 'pending')
@@ -170,7 +198,7 @@ async function createInviteForRequest({ id, userId }) {
   try {
     await client.query('BEGIN');
     const found = await client.query(
-      `SELECT id, name, email, website, invite_id, created_at
+      `SELECT id, name, email, website, plan, invite_id, created_at
        FROM access_requests
        WHERE id = $1
        FOR UPDATE`,
@@ -191,7 +219,7 @@ async function createInviteForRequest({ id, userId }) {
       `UPDATE access_requests
        SET invite_id = $1
        WHERE id = $2 AND invite_id IS NULL
-       RETURNING id, name, email, website, invite_id, created_at`,
+       RETURNING id, name, email, website, plan, invite_id, created_at`,
       [created.invite.id, id]
     );
     if (!updated.rows[0]) {
@@ -225,8 +253,12 @@ async function createInviteForRequest({ id, userId }) {
 module.exports = {
   EMAIL_LIMIT,
   IP_LIMIT,
+  PLAN_LABELS,
+  DEFAULT_PLAN,
   accessRequestsEnabled,
   notifyAddress,
+  cleanPlan,
+  planLabel,
   submitAccessRequest,
   listAccessRequests,
   listPendingAccessRequests,

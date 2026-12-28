@@ -99,6 +99,7 @@ nav.links a:hover{color:var(--ink)}
 section.block{padding:80px 0;border-top:1px solid rgba(44,49,64,.55)}
 .section-head{max-width:640px;margin-bottom:36px}
 .section-head h2{font-size:2rem;line-height:1.15}
+.section-head .lede{font-size:1.05rem;color:#b9bdcc;margin-top:14px}
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
 .step{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:28px 26px}
 .step .num{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;font-weight:700;background:rgba(2,222,181,.12);color:var(--mint);border:1px solid rgba(2,222,181,.3);margin-bottom:18px}
@@ -117,8 +118,22 @@ section.block{padding:80px 0;border-top:1px solid rgba(44,49,64,.55)}
 .form-card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:32px;box-shadow:0 30px 60px -30px rgba(0,0,0,.6)}
 .form-card label{display:block;font-weight:600;font-size:.88rem;margin:0 0 6px}
 .form-card .field{margin-bottom:18px}
-.form-card input{width:100%;padding:12px 13px;font-size:1rem;border:1px solid #3a4054;border-radius:9px;background:var(--bg-2);color:var(--ink);font-family:inherit}
-.form-card input:focus{outline:none;border-color:var(--indigo);box-shadow:0 0 0 3px rgba(86,53,251,.28)}
+.form-card input,.form-card select{width:100%;padding:12px 13px;font-size:1rem;border:1px solid #3a4054;border-radius:9px;background:var(--bg-2);color:var(--ink);font-family:inherit}
+.form-card input:focus,.form-card select:focus{outline:none;border-color:var(--indigo);box-shadow:0 0 0 3px rgba(86,53,251,.28)}
+.prices{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.price-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:28px 26px;display:flex;flex-direction:column}
+.price-card.featured{border-color:rgba(86,53,251,.72);box-shadow:0 0 0 1px rgba(86,53,251,.28)}
+.price-card h3{font-size:1.15rem;margin-bottom:10px}
+.price-card .amount{font-size:2rem;font-weight:700;color:#fff;letter-spacing:-0.03em;line-height:1.1}
+.price-card .per{color:var(--muted);font-size:.92rem;margin-top:4px}
+.price-card .summary{color:#b9bdcc;font-size:.96rem;margin-top:14px}
+.price-card ul{margin:18px 0 24px;padding:0;list-style:none;flex:1}
+.price-card li{position:relative;padding:0 0 10px 26px;color:#c3c6d4;font-size:.94rem}
+.price-card li::before{content:"✓";position:absolute;left:0;top:0;color:var(--mint);font-weight:700}
+.price-card .btn{width:100%;margin-top:auto}
+.price-notes{margin-top:28px;color:var(--muted);font-size:.95rem}
+.price-notes p + p{margin-top:8px}
+.price-notes a{color:var(--mint-dark)}
 .prefix{display:flex}
 .prefix span{display:flex;align-items:center;padding:0 12px;border:1px solid #3a4054;border-right:0;border-radius:9px 0 0 9px;background:#1b1f29;color:var(--muted);font-size:.95rem}
 .prefix input{border-radius:0 9px 9px 0}
@@ -165,6 +180,9 @@ footer .copyright{margin:26px 0 0;color:var(--muted)}
   nav.links{display:none}
   .request{grid-template-columns:1fr}
 }
+@media (max-width:900px){
+  .prices{grid-template-columns:1fr}
+}
 @media (max-width:720px){
   .steps{grid-template-columns:1fr}
 }
@@ -195,6 +213,7 @@ footer .copyright{margin:26px 0 0;color:var(--muted)}
     <nav class="links" aria-label="Page sections">
       <a href="#how">How it works</a>
       <a href="#product">The tool</a>
+      <a href="#pricing">Pricing</a>
     </nav>
     <div class="top-actions">
       <a class="btn btn-ghost" href="/login.html">Sign in</a>
@@ -257,15 +276,67 @@ footer .copyright{margin:26px 0 0;color:var(--muted)}
   </div>
 </section>
 
+<section class="block" id="pricing">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Simple, pay-per-test pricing.</h2>
+      <p class="lede">One flat fee per test, with no subscriptions or seat fees. Every test runs for up to 90 days and finishes with a plain-English Win, Loss or Inconclusive readout.</p>
+    </div>
+    <div class="prices">
+      <article class="price-card">
+        <h3>DIY</h3>
+        <p class="amount">£99</p>
+        <p class="per">per test</p>
+        <p class="summary">Build and run your own A/B test with support on hand when you need it.</p>
+        <ul>
+          <li>Run your test for up to 90 days</li>
+          <li>Plain-English Win, Loss or Inconclusive readout</li>
+          <li>Email support included</li>
+        </ul>
+        <a class="btn btn-ghost" href="#request" data-select-plan="diy">Start with DIY</a>
+      </article>
+      <article class="price-card featured">
+        <h3>Fully Serviced</h3>
+        <p class="amount">£399</p>
+        <p class="per">per test</p>
+        <p class="summary">We handle the whole test for you, from build to final results.</p>
+        <ul>
+          <li>Full test build, implementation and QA</li>
+          <li>GA4 and Signals tracking setup</li>
+          <li>Run for up to 90 days with a plain-English results PDF</li>
+          <li>Scoped to 1 page, 1 variant and 1 round of amends</li>
+        </ul>
+        <a class="btn btn-primary" href="#request" data-select-plan="serviced">Request Fully Serviced</a>
+      </article>
+      <article class="price-card">
+        <h3>Freelancers &amp; Agencies</h3>
+        <p class="amount">£349</p>
+        <p class="per">5-test pack · under £70 per test</p>
+        <p class="summary">Five test credits to use across your client sites, whenever you need them.</p>
+        <ul>
+          <li>5 non-expiring test credits across client sites</li>
+          <li>Up to 90 days per test with a plain-English readout</li>
+          <li>Email support included</li>
+        </ul>
+        <a class="btn btn-ghost" href="#request" data-select-plan="pack5">Request a 5-Test Pack</a>
+      </article>
+    </div>
+    <div class="price-notes">
+      <p>Running more tests or need a custom setup? <a href="#request" data-select-plan="bespoke">Talk to us about a bespoke package</a>.</p>
+      <p>We check your site's traffic before you pay so you know a test can reach a clear answer. Once confirmed, payment is taken 100% upfront via a Stripe payment link.</p>
+    </div>
+  </div>
+</section>
+
 <section class="block" id="request">
   <div class="wrap request">
     <div>
       <h2>Tell us about your site.</h2>
       <p class="lede">Send your name, email and website. You'll hear back by email.</p>
       <ol>
-        <li>Send us your name, email and website.</li>
-        <li>We'll take a look at your site. You'll hear back by email.</li>
-        <li>Sign in by email with the code and set up your first test.</li>
+        <li>Send us your name, email, website and preferred option.</li>
+        <li>We check your site has enough traffic to get a clear answer and reply by email.</li>
+        <li>Once confirmed, we send a Stripe payment link (paid upfront) and get your test set up.</li>
       </ol>
     </div>
 <!--ACCESS_OFF-->
@@ -289,12 +360,22 @@ footer .copyright{margin:26px 0 0;color:var(--muted)}
           <label for="r-site">Your website</label>
           <div class="prefix"><span>https://</span><input id="r-site" name="website" type="text" inputmode="url" autocomplete="url" placeholder="example.co.uk" required></div>
         </div>
+        <div class="field">
+          <label for="r-plan">Which option are you interested in?</label>
+          <select id="r-plan" name="plan">
+            <option value="diy">DIY — £99 per test</option>
+            <option value="serviced">Fully Serviced — £399 per test</option>
+            <option value="pack5">5-Test Pack — £349</option>
+            <option value="bespoke">Bespoke package</option>
+            <option value="unsure" selected>Not sure yet</option>
+          </select>
+        </div>
         <div class="hp" aria-hidden="true">
           <label for="pivit-hp">Leave this empty</label>
           <input id="pivit-hp" name="pivit_hp" type="text" tabindex="-1" autocomplete="off">
         </div>
         <div id="turnstile-slot"></div>
-        <button class="btn btn-primary" type="submit">Request access</button>
+        <button class="btn btn-primary" type="submit">Check my site</button>
         <p class="form-error" id="req-error" role="alert"></p>
         <p class="where">Your request goes straight to the pivitlab team, not a mailing list. We'll only use your details to reply. <a href="/privacy">Privacy notice</a></p>
       </form>
@@ -320,6 +401,7 @@ footer .copyright{margin:26px 0 0;color:var(--muted)}
               name: document.getElementById('r-name').value,
               email: document.getElementById('r-email').value,
               website: document.getElementById('r-site').value,
+              plan: document.getElementById('r-plan').value,
               pivit_hp: document.getElementById('pivit-hp').value,
               turnstile_token: window.pivitTurnstileToken ? window.pivitTurnstileToken() : ''
             })
@@ -344,7 +426,7 @@ footer .copyright{margin:26px 0 0;color:var(--muted)}
   </div>
 </section>
 
-<p class="packages wrap">Want us to run a test for you? See packages on <a href="https://heclr.com">heclr.com</a>.</p>
+<p class="packages wrap">Need a UX review before you test? See packages on <a href="https://heclr.com">heclr.com</a>.</p>
 </main>
 
 <footer>
@@ -364,6 +446,49 @@ footer .copyright{margin:26px 0 0;color:var(--muted)}
   </div>
 </footer>
 <script src="/consent.js?v=1"></script>
+<script>
+(function () {
+  function selectPlan(plan) {
+    var select = document.getElementById('r-plan');
+    if (select && plan) select.value = plan;
+  }
+  function focusRequest() {
+    var form = document.getElementById('req-form');
+    if (form) {
+      var fields = form.querySelectorAll('input, select');
+      for (var i = 0; i < fields.length; i += 1) {
+        var field = fields[i];
+        if (field.closest && field.closest('.hp')) continue;
+        if (field.id === 'r-plan') continue;
+        if (!String(field.value || '').trim()) {
+          field.focus();
+          return;
+        }
+      }
+      var nameField = document.getElementById('r-name');
+      if (nameField) nameField.focus();
+      return;
+    }
+    var request = document.getElementById('request');
+    if (request) {
+      request.setAttribute('tabindex', '-1');
+      request.focus();
+    }
+  }
+  document.addEventListener('click', function (event) {
+    var link = event.target.closest('[data-select-plan]');
+    if (!link) return;
+    var plan = link.getAttribute('data-select-plan');
+    selectPlan(plan);
+    var target = document.getElementById('request');
+    if (!target) return;
+    event.preventDefault();
+    if (history.replaceState) history.replaceState(null, '', '#request');
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.setTimeout(focusRequest, 400);
+  });
+})();
+</script>
 
 </body>
 </html>
