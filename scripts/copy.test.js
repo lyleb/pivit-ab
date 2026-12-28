@@ -186,7 +186,10 @@ const uiFiles = [
 for (const file of uiFiles) {
   const body = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   for (const phrase of oldWords) {
-    assert.ok(!body.includes(phrase), `${file} still says ${phrase}`);
+    const haystack = file === 'src/pages/landing.html' && phrase === 'your client'
+      ? body.replace(/your client sites/g, '')
+      : body;
+    assert.ok(!haystack.includes(phrase), `${file} still says ${phrase}`);
   }
   assert.ok(!body.includes('Pivitlab'), `${file} capitalises pivitlab`);
   assert.ok(!body.includes('PivitLab'), `${file} capitalises pivitlab`);

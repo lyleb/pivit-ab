@@ -29,9 +29,14 @@ function staticChecks() {
   assert.ok(off.includes(hearBack));
   assert.ok(!off.includes('id="req-form"'));
   assert.ok(off.includes('A/B testing for freelancers and small businesses'));
-  assert.ok(off.includes('Want us to run a test for you? See packages on <a href="https://heclr.com">heclr.com</a>'));
-  assert.ok(!off.includes('id="pricing"'));
-  assert.ok(!off.includes('£'));
+  assert.ok(off.includes('Need a UX review before you test? See packages on <a href="https://heclr.com">heclr.com</a>'));
+  assert.ok(off.includes('id="pricing"'));
+  assert.ok(off.includes('href="#pricing"'));
+  assert.ok(off.includes('Simple, pay-per-test pricing.'));
+  assert.ok(off.includes('£99'));
+  assert.ok(off.includes('£399'));
+  assert.ok(off.includes('£349'));
+  assert.ok(!off.includes('excl. VAT'));
   assert.ok(!/Pivitlab|PivitLab|PIVITLAB/.test(off.replace(/pivitlab-logo|og-pivitlab|pivitlab-icon/g, '')));
 
   process.env.ACCESS_REQUESTS_ENABLED = 'true';
@@ -39,6 +44,9 @@ function staticChecks() {
   const on = landingHtml();
   assert.ok(on.includes('id="req-form"'));
   assert.ok(on.includes('name="pivit_hp"'));
+  assert.ok(on.includes('name="plan"'));
+  assert.ok(on.includes('Which option are you interested in?'));
+  assert.ok(on.includes('Check my site'));
   assert.ok(on.includes('href="/privacy"'));
   assert.ok(on.includes(hearBack));
   assert.ok(!on.includes('Request access: Email <a href="mailto:info@pivitlab.com">info@pivitlab.com</a>'));
@@ -47,16 +55,36 @@ function staticChecks() {
   assert.ok(source.includes('Add one snippet'));
   assert.ok(source.includes('Test a change on your site'));
   assert.ok(source.includes('Get a straight answer'));
-  assert.ok(source.includes('Want us to run a test for you? See packages on <a href="https://heclr.com">heclr.com</a>'));
+  assert.ok(source.includes('Need a UX review before you test? See packages on <a href="https://heclr.com">heclr.com</a>'));
+  assert.ok(!source.includes('Want us to run a test for you?'));
   assert.ok(source.includes('class="heclr-line" href="https://heclr.com"'));
   assert.ok(source.includes('<span>a</span> <span class="heclr">heclr</span> <span>product</span>'));
   assert.ok(source.includes('© 2026 pivitlab.'));
   assert.ok(!source.includes('Built by'));
   assert.ok(source.includes('href="/login.html">Sign in</a>'));
-  assert.ok(!source.includes('id="pricing"'));
-  assert.ok(!source.includes('href="#pricing"'));
+  assert.ok(source.includes('id="pricing"'));
+  assert.ok(source.includes('href="#pricing">Pricing</a>'));
+  assert.ok(source.includes('Simple, pay-per-test pricing.'));
+  assert.ok(source.includes('One flat fee per test, with no subscriptions or seat fees.'));
+  assert.ok(source.includes('Start with DIY'));
+  assert.ok(source.includes('Request Fully Serviced'));
+  assert.ok(source.includes('Request a 5-Test Pack'));
+  assert.ok(source.includes('data-select-plan="diy"'));
+  assert.ok(source.includes('data-select-plan="serviced"'));
+  assert.ok(source.includes('data-select-plan="pack5"'));
+  assert.ok(source.includes('data-select-plan="bespoke"'));
+  assert.ok(source.includes('DIY — £99 per test'));
+  assert.ok(source.includes('Fully Serviced — £399 per test'));
+  assert.ok(source.includes('5-Test Pack — £349'));
+  assert.ok(source.includes('Bespoke package'));
+  assert.ok(source.includes('Not sure yet'));
+  assert.ok(source.includes('Send us your name, email, website and preferred option.'));
+  assert.ok(source.includes('We check your site has enough traffic to get a clear answer and reply by email.'));
+  assert.ok(source.includes('Once confirmed, we send a Stripe payment link (paid upfront) and get your test set up.'));
+  assert.ok(source.includes('<!--ACCESS_OFF-->'));
+  assert.ok(source.includes('<!--ACCESS_ON-->'));
+  assert.ok(source.includes('<!--ACCESS_END-->'));
   assert.ok(!source.includes('audience-later'));
-  assert.ok(!source.includes('£'));
   assert.ok(!source.includes('Simple pricing'));
   assert.ok(!source.includes('Getting going'));
   assert.ok(!source.includes('Going places'));
@@ -67,6 +95,8 @@ function staticChecks() {
   assert.ok(!source.includes('Simple pricing is on its way'));
   assert.ok(!source.includes('finalising'));
   assert.ok(!source.includes('Coming soon'));
+  const migratePlan = read('src/db/migrate.js');
+  assert.ok(migratePlan.includes("{ version: '032', name: 'access-request-plan', run: applyAccessRequestPlan }"));
   const offBlock = source.slice(source.indexOf('<!--ACCESS_OFF-->'), source.indexOf('<!--ACCESS_ON-->'));
   const onBlock = source.slice(source.indexOf('<!--ACCESS_ON-->'), source.indexOf('<!--ACCESS_END-->'));
   assert.ok(offBlock.includes(hearBack));
@@ -327,10 +357,12 @@ async function dbChecks() {
     assert.ok(mailed.text.includes('Sam Taylor'));
     assert.ok(mailed.text.includes('sam@example.co.uk'));
     assert.ok(mailed.text.includes('https://example.co.uk'));
-    const row = await db.query('SELECT name, email, website, invite_id FROM access_requests');
+    assert.ok(mailed.text.includes('Option: Not sure yet'));
+    const row = await db.query('SELECT name, email, website, plan, invite_id FROM access_requests');
     assert.strictEqual(row.rows.length, 1);
     assert.strictEqual(row.rows[0].email, 'sam@example.co.uk');
     assert.strictEqual(row.rows[0].website, 'example.co.uk');
+    assert.strictEqual(row.rows[0].plan, 'unsure');
     assert.strictEqual(row.rows[0].invite_id, null);
     const loggedNotice = await db.query(
       `SELECT title, body FROM owner_notices WHERE kind = 'access_request' AND body LIKE '%sam@example.co.uk%'`
@@ -339,7 +371,36 @@ async function dbChecks() {
     assert.strictEqual(loggedNotice.rows[0].title, 'New access request');
     assert.ok(loggedNotice.rows[0].body.includes('The email was not sent'));
     assert.ok(loggedNotice.rows[0].body.includes('Approve them onto a site from Team.'));
+    assert.ok(loggedNotice.rows[0].body.includes('Option: Not sure yet'));
     assert.ok(!loggedNotice.rows[0].body.includes('Create an invite code'));
+
+    const unknownPlan = await request(server, 'POST', '/api/access-requests', {
+      name: 'Unknown Plan',
+      email: 'unknown-plan@example.co.uk',
+      website: 'unknown.example',
+      plan: 'enterprise',
+    }, {}, Object.assign({ 'X-Forwarded-For': '203.0.113.8' }, origin));
+    assert.strictEqual(unknownPlan.status, 400);
+    const afterUnknown = await db.query('SELECT COUNT(*)::int AS n FROM access_requests');
+    assert.strictEqual(afterUnknown.rows[0].n, 1);
+
+    const chosen = await request(server, 'POST', '/api/access-requests', {
+      name: 'Priya Shah',
+      email: 'priya@example.co.uk',
+      website: 'priya.example',
+      plan: 'serviced',
+    }, {}, Object.assign({ 'X-Forwarded-For': '203.0.113.7' }, origin));
+    assert.strictEqual(chosen.status, 201, chosen.text);
+    const chosenMail = takeLastLoggedEmail();
+    assert.ok(chosenMail);
+    assert.ok(chosenMail.text.includes('Priya Shah'));
+    assert.ok(chosenMail.text.includes('Option: Fully Serviced — £399 per test'));
+    assert.ok(chosenMail.html.includes('Fully Serviced'));
+    const chosenRow = await db.query(
+      `SELECT plan FROM access_requests WHERE email = 'priya@example.co.uk'`
+    );
+    assert.strictEqual(chosenRow.rows.length, 1);
+    assert.strictEqual(chosenRow.rows[0].plan, 'serviced');
 
     process.env.ACCESS_REQUEST_EMAIL = 'lyle@example.com';
     const second = await request(server, 'POST', '/api/access-requests', {
@@ -362,8 +423,8 @@ async function dbChecks() {
     assert.strictEqual(blocked.status, 400);
     delete process.env.TURNSTILE_SITE_KEY;
     delete process.env.TURNSTILE_SECRET_KEY;
-    const stillTwo = await db.query('SELECT COUNT(*)::int AS n FROM access_requests');
-    assert.strictEqual(stillTwo.rows[0].n, 2);
+    const stillThree = await db.query('SELECT COUNT(*)::int AS n FROM access_requests');
+    assert.strictEqual(stillThree.rows[0].n, 3);
 
     await db.query(`DELETE FROM rate_limits WHERE bucket LIKE 'access-%'`);
     for (let i = 0; i < 5; i += 1) {
@@ -400,6 +461,10 @@ async function dbChecks() {
     const sam = list.json.requests.find((item) => item.email === 'sam@example.co.uk');
     assert.ok(sam);
     assert.strictEqual(sam.invite_id, null);
+    assert.strictEqual(sam.plan, 'unsure');
+    const priya = list.json.requests.find((item) => item.email === 'priya@example.co.uk');
+    assert.ok(priya);
+    assert.strictEqual(priya.plan, 'serviced');
 
     const invite = await request(server, 'POST', `/api/access-requests/${sam.id}/invite`, {}, owner, origin);
     assert.strictEqual(invite.status, 201, invite.text);

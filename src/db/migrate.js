@@ -37,6 +37,7 @@ const { applySiteAccess } = require('./site-access');
 const { applyBilling } = require('./billing');
 const { applyStripeMode } = require('./stripe-mode');
 const { applyBillingAdjustment } = require('./billing-adjustment');
+const { applyAccessRequestPlan } = require('./access-request-plan');
 
 const LOCK_KEY = 814021;
 
@@ -127,6 +128,9 @@ const VERSIONS = [
   // Invoice id on a refund or credit note. Nullable, so an unmatched refund
   // is still stored. Stays out of schema.sql.
   { version: '031', name: 'billing-adjustment', run: applyBillingAdjustment },
+  // Chosen pricing option on a public access request. Nullable, so existing
+  // rows stay unset. Stays out of schema.sql.
+  { version: '032', name: 'access-request-plan', run: applyAccessRequestPlan },
 ];
 
 async function ensureMigrationsTable(queryable) {
